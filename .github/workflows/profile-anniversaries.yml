@@ -1,0 +1,101 @@
+name: Update Profile Anniversaries
+
+on:
+  schedule:
+    - cron: "17 0 1,15 * *"
+      timezone: "Asia/Tokyo"
+  workflow_dispatch:
+    inputs:
+      update:
+        description: "Update anniversaries that have already arrived"
+        type: choice
+        required: true
+        default: both
+        options:
+          - both
+          - age
+          - school
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: profile-readme-anniversaries
+  cancel-in-progress: false
+
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Update profile anniversaries and Bento SVGs
+        id: update
+        env:
+          UPDATE_MODE: ${{ inputs.update || 'both' }}
+        run: python .github/scripts/update-profile-anniversaries.py
+
+      - name: Create or update Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BRANCH: chore/update-profile-anniversaries
+          PR_TITLE: ${{ steps.update.outputs.pr_title }}
+          SUMMARY_MARKDOWN: ${{ steps.update.outputs.summary_markdown }}
+        run: |
+          if [ -z "$(git status --porcelain -- README.md assets/profile-card-light.svg assets/profile-card-dark.svg)" ]; then
+            echo "No profile changes are due."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$PR_BRANCH"
+          git add README.md assets/profile-card-light.svg assets/profile-card-dark.svg
+          git commit -m "$PR_TITLE"
+          git push --force origin "HEAD:$PR_BRANCH"
+
+          commit_sha="$(git rev-parse HEAD)"
+          raw_base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${commit_sha}"
+
+          pr_body="$(cat <<EOF
+          ## 変更サマリー
+
+          ${SUMMARY_MARKDOWN}
+
+          ## プレビュー
+
+          ### Light
+          ![Light Profile Card](${raw_base}/assets/profile-card-light.svg)
+
+          ### Dark
+          ![Dark Profile Card](${raw_base}/assets/profile-card-dark.svg)
+
+          ---
+          内容を確認し、問題なければマージしてください。
+          EOF
+          )"
+
+          existing_pr="$(gh pr list --head "$PR_BRANCH" --state open --json number --jq '.[0].number')"
+          if [ -n "$existing_pr" ]; then
+            gh pr edit "$existing_pr" \
+              --title "$PR_TITLE" \
+              --body "$pr_body" \
+              --add-assignee HR0101
+            echo "Updated existing PR #$existing_pr"
+            exit 0
+          fi
+
+          gh pr create \
+            --base main \
+            --head "$PR_BRANCH" \
+            --title "$PR_TITLE" \
+            --body "$pr_body" \
+            --assignee HR0101

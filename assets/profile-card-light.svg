@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="276" viewBox="0 0 840 276" role="img" aria-label="Ryuto Hara (@HR0101) — Chiba Institute of Technology — B3 (20yo)">
+  <title>Ryuto Hara (@HR0101) — Chiba Institute of Technology — B3 (20yo)</title>
+  <defs>
+    <linearGradient id="tileGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#fbfbfd"/>
+    </linearGradient>
+    <linearGradient id="activeBarGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0071e3"/>
+      <stop offset="100%" stop-color="#32ade6"/>
+    </linearGradient>
+    <filter id="auroraBlur" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+  </defs>
+  <style>
+    @keyframes driftA {
+      0%, 100% { transform: translate(0px, 0px) scale(1); }
+      50% { transform: translate(-12px, 8px) scale(1.06); }
+    }
+    @keyframes driftB {
+      0%, 100% { transform: translate(0px, 0px) scale(1); }
+      50% { transform: translate(10px, -10px) scale(1.05); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    @keyframes pulseBar {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.78; }
+    }
+    .orb-drift-a {
+      animation: driftA 11s ease-in-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .orb-drift-b {
+      animation: driftB 14s ease-in-out infinite;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .pulse-dot {
+      animation: pulseDot 3.2s ease-in-out infinite;
+    }
+    .active-bar {
+      animation: pulseBar 3.6s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .orb-drift-a, .orb-drift-b, .pulse-dot, .active-bar {
+        animation: none;
+      }
+    }
+  </style>
+
+  <!-- Outer Bento shell -->
+  <rect x="0.5" y="0.5" width="839" height="275" rx="24" fill="#f5f5f7" stroke="#d2d2d7" stroke-width="1"/>
+  
+    <defs>
+      <clipPath id="hero-clip">
+        <rect x="16" y="16" width="470" height="172" rx="18"/>
+      </clipPath>
+    </defs>
+    <g>
+      <rect x="16" y="16" width="470" height="172" rx="18" fill="url(#tileGrad)" stroke="#e2e2e7" stroke-width="1"/>
+      <g clip-path="url(#hero-clip)">
+        <g class="orb-drift-a" opacity="0.14">
+          <circle cx="428" cy="50" r="88" fill="#0071e3" filter="url(#auroraBlur)"/>
+        </g>
+        <g class="orb-drift-b" opacity="0.126">
+          <circle cx="354" cy="88" r="66" fill="#5ac8fa" filter="url(#auroraBlur)"/>
+          <circle cx="444" cy="130" r="58" fill="#af52de" filter="url(#auroraBlur)"/>
+        </g>
+        <rect x="34" y="17" width="434" height="1" fill="#ffffff" opacity="0.75"/>
+      </g>
+
+      <!-- Live role pill -->
+      <rect x="38" y="36" width="184" height="24" rx="12" fill="#f5f5f7" stroke="#e2e2e7" stroke-width="1"/>
+      <circle cx="51" cy="48" r="3.6" fill="#28cd41" class="pulse-dot"/>
+      <text x="62" y="52" fill="#333336" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="11.5" font-weight="600">iOS &amp; macOS Developer</text>
+
+      <!-- Display identity -->
+      <text x="38" y="104" fill="#1d1d1f" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="34" font-weight="700" letter-spacing="-0.8">Ryuto Hara</text>
+      <text x="38" y="128" fill="#0071e3" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="13.5" font-weight="600">@HR0101</text>
+      
+    <g transform="translate(38, 147)" fill="none" stroke="#6e6e73" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 5.5 L7.5 2.2 L14 5.5 L7.5 8.8 Z"/>
+      <path d="M3.5 6.8 V10.2 C3.5 11.3 5.3 12.2 7.5 12.2 C9.7 12.2 11.5 11.3 11.5 10.2 V6.8"/>
+      <path d="M13.5 6 V9.8"/>
+    </g>
+      <text x="59" y="158" fill="#6e6e73" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="13" font-weight="500">Chiba Institute of Technology</text>
+    </g>
+
+    <g>
+      <rect x="16" y="200" width="229" height="60" rx="16" fill="url(#tileGrad)" stroke="#e2e2e7" stroke-width="1"/>
+      <text x="38" y="222" fill="#86868b" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="9.5" font-weight="600" letter-spacing="1.1">PASSION</text>
+      <text x="38" y="245" fill="#1d1d1f" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="16" font-weight="600" letter-spacing="-0.2">I love</text>
+      <g transform="translate(89, 226) scale(0.76)">
+        <path d="M19.6 14.9c0-2.9 2.4-4.3 2.5-4.4-1.4-2-3.5-2.3-4.2-2.3-1.8-.2-3.5 1.1-4.4 1.1-.9 0-2.3-1-3.8-1-2 0-3.8 1.2-4.8 3-2.1 3.6-.5 8.9 1.5 11.8 1 1.4 2.1 3 3.7 2.9 1.5-.1 2.1-1 3.9-1 1.8 0 2.3 1 3.9.9 1.6 0 2.6-1.4 3.6-2.9 1.1-1.7 1.6-3.3 1.6-3.4-.1 0-3.5-1.3-3.5-4.7zM16.7 6.3c.8-1 1.4-2.4 1.2-3.8-1.2.1-2.6.8-3.4 1.8-.7.9-1.4 2.3-1.2 3.7 1.3.1 2.6-.7 3.4-1.7z" fill="#1d1d1f"/>
+      </g>
+      <rect x="169" y="218" width="54" height="24" rx="12" fill="rgba(0, 113, 227, 0.09)" stroke="rgba(0, 113, 227, 0.22)" stroke-width="1"/>
+      <text x="196" y="234" text-anchor="middle" fill="#0071e3" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">Swift</text>
+    </g>
+
+    <g>
+      <rect x="257" y="200" width="229" height="60" rx="16" fill="url(#tileGrad)" stroke="#e2e2e7" stroke-width="1"/>
+      <text x="279" y="222" fill="#86868b" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="9.5" font-weight="600" letter-spacing="1.1">PORTFOLIO</text>
+      <text x="279" y="245" fill="#0071e3" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="16" font-weight="600" letter-spacing="-0.2">hr0101.dev</text>
+      
+    <g>
+      <circle cx="456" cy="230" r="15" fill="#0071e3"/>
+      <g transform="translate(451, 225)" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 8 L8 2"/>
+        <path d="M3.5 2 H8 V6.5"/>
+      </g>
+    </g>
+    </g>
+
+    <g>
+      <rect x="498" y="16" width="326" height="110" rx="18" fill="url(#tileGrad)" stroke="#e2e2e7" stroke-width="1"/>
+      <text x="520" y="42" fill="#86868b" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">AGE</text>
+      <text x="520" y="93" fill="#1d1d1f" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="44" font-weight="700" letter-spacing="-1.6">20<tspan dx="5" fill="#6e6e73" font-size="18" font-weight="600" letter-spacing="0">yo</tspan></text>
+      <text x="520" y="112" fill="#86868b" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="10.5" font-weight="500">Since 2006.01.01</text>
+      
+    <g transform="translate(754, 46)">
+      <rect x="0" y="0" width="48" height="48" rx="12" fill="#ffffff" stroke="#dcdce2" stroke-width="1"/>
+      <path d="M0 12 A12 12 0 0 1 12 0 H36 A12 12 0 0 1 48 12 V16 H0 Z" fill="#ff3b30"/>
+      <text x="24" y="11.5" text-anchor="middle" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="8.5" font-weight="700" letter-spacing="0.8">JAN</text>
+      <text x="24" y="38.5" text-anchor="middle" fill="#1d1d1f" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="22" font-weight="700">1</text>
+    </g>
+    </g>
+
+    <g>
+      <rect x="498" y="138" width="326" height="122" rx="18" fill="url(#tileGrad)" stroke="#e2e2e7" stroke-width="1"/>
+      <text x="520" y="164" fill="#86868b" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="10.5" font-weight="600" letter-spacing="1.2">ACADEMIC YEAR</text>
+      <text x="802" y="164" text-anchor="end" fill="#0071e3" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700">3 / 4</text>
+      <text x="520" y="203" fill="#1d1d1f" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif" font-size="32" font-weight="700" letter-spacing="-1">B3<tspan dx="10" fill="#6e6e73" font-size="13.5" font-weight="500" letter-spacing="0">Undergraduate · Junior</tspan></text>
+      <rect x="520" y="220" width="66" height="8" rx="4" fill="#0071e3"/><text x="553" y="245" text-anchor="middle" fill="#6e6e73" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">B1</text><rect x="592" y="220" width="66" height="8" rx="4" fill="#0071e3"/><text x="625" y="245" text-anchor="middle" fill="#6e6e73" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600">B2</text><rect x="664" y="220" width="66" height="8" rx="4" fill="url(#activeBarGrad)" class="active-bar"/><text x="697" y="245" text-anchor="middle" fill="#0071e3" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="700">B3</text><rect x="736" y="220" width="66" height="8" rx="4" fill="#e8e8ed"/><text x="769" y="245" text-anchor="middle" fill="#86868b" font-family="ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="500">B4</text>
+    </g>
+</svg>

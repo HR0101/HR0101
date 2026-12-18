@@ -1,9 +1,12 @@
-### About Me
-
-- Chiba Institute of Technology — B3
-- I love 
-
-[**hr0101.dev ↗**](https://hr0101.dev/)
+<p>
+  <a href="https://hr0101.dev/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/profile-card-dark.svg" />
+      <img src="assets/profile-card-light.svg" alt="Ryuto Hara (@HR0101) — Chiba Institute of Technology — B3 (20yo)" width="840" />
+    </picture>
+  </a>
+</p>
+<!-- profile-anniversaries: age=20; school=3; school-year=2026 -->
 
 ---
 
