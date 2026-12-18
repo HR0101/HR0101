@@ -22,7 +22,7 @@ BIRTH_DATE = date(2006, 1, 1)
 TIMEZONE = ZoneInfo("Asia/Tokyo")
 
 ALT_PATTERN = re.compile(
-    r'(?P<before>alt="Ryuto Hara \(@HR0101\) — Chiba Institute of Technology)'
+    r'(?P<before>alt="HR0101 — Chiba Institute of Technology)'
     r"(?: — B(?P<school>\d+))?"
     r' \((?P<age>\d+)yo\)(?P<after>")'
 )

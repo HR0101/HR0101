@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Render Light and Dark Apple-widget-style Bento SVG profile cards."""
+"""Render Light and Dark LIN-worldview SVG profile cards for HR0101.
+
+Visual language inspired by 成果報告_東京B_最終版.html (LIN theme):
+monochrome light & shadow, razor hairlines, solid-vs-dashed meaning,
+and lit-vs-outline unit tiles on a strict 4px grid.
+"""
 
 from __future__ import annotations
 
@@ -11,17 +16,17 @@ from typing import Literal
 ThemeName = Literal["light", "dark"]
 
 CARD_WIDTH = 840
-CARD_HEIGHT = 276
+TOP_CARD_HEIGHT = 324
 
 SANS_FONT = (
-    "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', "
-    "'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Segoe UI', sans-serif"
+    "'IBM Plex Sans JP', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, "
+    "'Hiragino Sans', 'Segoe UI', sans-serif"
 )
 MONO_FONT = (
-    "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    "'IBM Plex Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace"
 )
 
-# Clean minimal monochrome Apple silhouette path (24x28 viewBox coordinates)
+# Monochrome Apple glyph path (24x28 viewBox coordinates)
 APPLE_PATH = (
     "M19.6 14.9c0-2.9 2.4-4.3 2.5-4.4-1.4-2-3.5-2.3-4.2-2.3-1.8-.2-3.5 1.1-4.4 1.1"
     "-.9 0-2.3-1-3.8-1-2 0-3.8 1.2-4.8 3-2.1 3.6-.5 8.9 1.5 11.8 1 1.4 2.1 3 3.7 2.9"
@@ -32,386 +37,329 @@ APPLE_PATH = (
 
 
 @dataclass(frozen=True)
-class ThemePalette:
-    shell_fill: str
-    shell_stroke: str
-    tile_fill: str
-    tile_fill_alt: str
-    tile_stroke: str
-    tile_highlight: str
+class LinPalette:
+    outer_bg: str
+    plate_bg: str
+    plate_stroke: str
+    plate_stroke_opacity: str
+    rim_color: str
+    rim_opacity: str
+    hair_color: str
+    hair_opacity: str
+    dashed_stroke: str
+    dashed_opacity: str
     ink: str
-    body: str
-    subtle: str
+    secondary: str
     muted: str
-    accent: str
-    accent_end: str
-    accent_soft: str
-    accent_border: str
-    track: str
-    status_green: str
-    cal_header: str
-    cal_body: str
-    cal_border: str
-    orb_one: str
-    orb_two: str
-    orb_three: str
-    orb_opacity: float
-    cta_fill: str
-    cta_ink: str
-    apple_fill: str
-    pill_fill: str
-    pill_stroke: str
+    dim: str
+    dot_fill: str
+    lit_top: str
+    lit_bottom: str
+    mid_top: str
+    mid_bottom: str
+    tick_dim: str
+    tick_lit_top: str
+    tick_lit_bottom: str
+    halo_color: str
+    halo_opacity: str
+    tag_bg: str
+    tag_active_stroke: str
 
 
-PALETTES: dict[ThemeName, ThemePalette] = {
-    "light": ThemePalette(
-        shell_fill="#f5f5f7",
-        shell_stroke="#d2d2d7",
-        tile_fill="#ffffff",
-        tile_fill_alt="#fbfbfd",
-        tile_stroke="#e2e2e7",
-        tile_highlight="#ffffff",
-        ink="#1d1d1f",
-        body="#333336",
-        subtle="#6e6e73",
-        muted="#86868b",
-        accent="#0071e3",
-        accent_end="#32ade6",
-        accent_soft="rgba(0, 113, 227, 0.09)",
-        accent_border="rgba(0, 113, 227, 0.22)",
-        track="#e8e8ed",
-        status_green="#28cd41",
-        cal_header="#ff3b30",
-        cal_body="#ffffff",
-        cal_border="#dcdce2",
-        orb_one="#0071e3",
-        orb_two="#5ac8fa",
-        orb_three="#af52de",
-        orb_opacity=0.14,
-        cta_fill="#0071e3",
-        cta_ink="#ffffff",
-        apple_fill="#1d1d1f",
-        pill_fill="#f5f5f7",
-        pill_stroke="#e2e2e7",
+PALETTES: dict[ThemeName, LinPalette] = {
+    "dark": LinPalette(
+        outer_bg="#08090a",
+        plate_bg="#0d0e11",
+        plate_stroke="#ffffff",
+        plate_stroke_opacity="0.14",
+        rim_color="#ffffff",
+        rim_opacity="0.52",
+        hair_color="#ffffff",
+        hair_opacity="0.11",
+        dashed_stroke="#ffffff",
+        dashed_opacity="0.24",
+        ink="#f7f8f8",
+        secondary="#c7ccd4",
+        muted="#9a9fa8",
+        dim="#6b7079",
+        dot_fill="#4c515b",
+        lit_top="#ffffff",
+        lit_bottom="#b9ccff",
+        mid_top="#6d7894",
+        mid_bottom="#46506a",
+        tick_dim="#424752",
+        tick_lit_top="#f7f8f8",
+        tick_lit_bottom="#95b1f5",
+        halo_color="#dfe8ff",
+        halo_opacity="0.09",
+        tag_bg="#13151a",
+        tag_active_stroke="#dfe8ff",
     ),
-    "dark": ThemePalette(
-        shell_fill="#111319",
-        shell_stroke="#2c303a",
-        tile_fill="#1b1e27",
-        tile_fill_alt="#202430",
-        tile_stroke="#313644",
-        tile_highlight="rgba(255, 255, 255, 0.06)",
-        ink="#f5f5f7",
-        body="#e5e5ea",
-        subtle="#a1a1a6",
-        muted="#86868b",
-        accent="#2997ff",
-        accent_end="#64d2ff",
-        accent_soft="rgba(41, 151, 255, 0.14)",
-        accent_border="rgba(41, 151, 255, 0.30)",
-        track="#2c303c",
-        status_green="#30d158",
-        cal_header="#ff453a",
-        cal_body="#262936",
-        cal_border="#3c4152",
-        orb_one="#2997ff",
-        orb_two="#64d2ff",
-        orb_three="#bf5af2",
-        orb_opacity=0.22,
-        cta_fill="#2997ff",
-        cta_ink="#ffffff",
-        apple_fill="#f5f5f7",
-        pill_fill="#252936",
-        pill_stroke="#353a4a",
+    "light": LinPalette(
+        outer_bg="#f3f5f8",
+        plate_bg="#ffffff",
+        plate_stroke="#0a1020",
+        plate_stroke_opacity="0.12",
+        rim_color="#0a1020",
+        rim_opacity="0.22",
+        hair_color="#0a1020",
+        hair_opacity="0.10",
+        dashed_stroke="#0a1020",
+        dashed_opacity="0.26",
+        ink="#0b0e14",
+        secondary="#374151",
+        muted="#646d7a",
+        dim="#8a92a0",
+        dot_fill="#c7cdd6",
+        lit_top="#0b0e14",
+        lit_bottom="#2b4580",
+        mid_top="#6b768c",
+        mid_bottom="#939eb3",
+        tick_dim="#cfd5df",
+        tick_lit_top="#0b0e14",
+        tick_lit_bottom="#3657a6",
+        halo_color="#1d4ed8",
+        halo_opacity="0.04",
+        tag_bg="#f6f7f9",
+        tag_active_stroke="#0b0e14",
     ),
 }
 
-
-def _render_calendar_widget(x: int, y: int, p: ThemePalette) -> str:
-    """Render a miniature macOS Calendar icon showing JAN 1."""
-    return f"""
-    <g transform="translate({x}, {y})">
-      <rect x="0" y="0" width="48" height="48" rx="12" fill="{p.cal_body}" stroke="{p.cal_border}" stroke-width="1"/>
-      <path d="M0 12 A12 12 0 0 1 12 0 H36 A12 12 0 0 1 48 12 V16 H0 Z" fill="{p.cal_header}"/>
-      <text x="24" y="11.5" text-anchor="middle" fill="#ffffff" font-family="{SANS_FONT}" font-size="8.5" font-weight="700" letter-spacing="0.8">JAN</text>
-      <text x="24" y="38.5" text-anchor="middle" fill="{p.ink}" font-family="{SANS_FONT}" font-size="22" font-weight="700">1</text>
-    </g>"""
-
-
-def _render_university_icon(x: int, y: int, color: str) -> str:
-    """Render a minimal academic cap icon."""
-    return f"""
-    <g transform="translate({x}, {y})" fill="none" stroke="{color}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M1 5.5 L7.5 2.2 L14 5.5 L7.5 8.8 Z"/>
-      <path d="M3.5 6.8 V10.2 C3.5 11.3 5.3 12.2 7.5 12.2 C9.7 12.2 11.5 11.3 11.5 10.2 V6.8"/>
-      <path d="M13.5 6 V9.8"/>
-    </g>"""
+# Tech stack items: (label, tag_width) cleanly spaced on 4px grid
+TECH_STACK_ITEMS: tuple[tuple[str, int], ...] = (
+    ("Swift", 56),
+    ("iOS & macOS", 104),
+    ("Xcode", 64),
+    ("TypeScript", 92),
+    ("JavaScript", 92),
+    ("Python", 68),
+    ("GitHub Actions", 120),
+    ("Git", 44),
+)
 
 
-def _render_arrow_circle(cx: int, cy: int, r: int, p: ThemePalette) -> str:
-    """Render an Apple-style circular external-link arrow badge."""
-    return f"""
-    <g>
-      <circle cx="{cx}" cy="{cy}" r="{r}" fill="{p.cta_fill}"/>
-      <g transform="translate({cx - 5}, {cy - 5})" fill="none" stroke="{p.cta_ink}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M2 8 L8 2"/>
-        <path d="M3.5 2 H8 V6.5"/>
-      </g>
-    </g>"""
-
-
-def _render_hero_tile(
-    x: int,
-    y: int,
+def _render_window_chrome(
     w: int,
     h: int,
-    p: ThemePalette,
+    right_label: str,
+    p: LinPalette,
     *,
-    show_affiliation: bool = True,
+    show_title_bar: bool = True,
 ) -> str:
-    """Render the primary identity Bento tile with subtle animated aurora."""
-    clip_id = "hero-clip"
-    orb_cx_1 = x + w - 58
-    orb_cy_1 = y + 34
-    orb_cx_2 = x + w - 132
-    orb_cy_2 = y + 72
-    orb_cx_3 = x + w - 42
-    orb_cy_3 = y + 114
-
-    affiliation_block = ""
-    if show_affiliation:
-        affiliation_block = f"""
-      {_render_university_icon(x + 22, y + 131, p.subtle)}
-      <text x="{x + 43}" y="{y + 142}" fill="{p.subtle}" font-family="{SANS_FONT}" font-size="13" font-weight="500">Chiba Institute of Technology</text>"""
+    """Render the signature LIN window plate with subtle top rim light and 3 monochrome dots."""
+    title_bar = ""
+    if show_title_bar:
+        title_bar = f"""
+      <circle cx="24" cy="20" r="4" fill="{p.dot_fill}"/>
+      <circle cx="38" cy="20" r="4" fill="{p.dot_fill}"/>
+      <circle cx="52" cy="20" r="4" fill="{p.dot_fill}"/>
+      <text x="{w - 24}" y="24" text-anchor="end" fill="{p.secondary}" font-family="{MONO_FONT}" font-size="11.5" font-weight="500">{escape(right_label)}</text>
+      <line x1="1" y1="36" x2="{w - 1}" y2="36" stroke="{p.hair_color}" stroke-opacity="{p.hair_opacity}" stroke-width="1"/>"""
 
     return f"""
-    <defs>
-      <clipPath id="{clip_id}">
-        <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18"/>
-      </clipPath>
-    </defs>
-    <g>
-      <rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <g clip-path="url(#{clip_id})">
-        <g class="orb-drift-a" opacity="{p.orb_opacity}">
-          <circle cx="{orb_cx_1}" cy="{orb_cy_1}" r="88" fill="{p.orb_one}" filter="url(#auroraBlur)"/>
-        </g>
-        <g class="orb-drift-b" opacity="{p.orb_opacity * 0.9:.3f}">
-          <circle cx="{orb_cx_2}" cy="{orb_cy_2}" r="66" fill="{p.orb_two}" filter="url(#auroraBlur)"/>
-          <circle cx="{orb_cx_3}" cy="{orb_cy_3}" r="58" fill="{p.orb_three}" filter="url(#auroraBlur)"/>
-        </g>
-        <rect x="{x + 18}" y="{y + 1}" width="{w - 36}" height="1" fill="{p.tile_highlight}" opacity="0.75"/>
-      </g>
-
-      <!-- Live role pill -->
-      <rect x="{x + 22}" y="{y + 20}" width="184" height="24" rx="12" fill="{p.pill_fill}" stroke="{p.pill_stroke}" stroke-width="1"/>
-      <circle cx="{x + 35}" cy="{y + 32}" r="3.6" fill="{p.status_green}" class="pulse-dot"/>
-      <text x="{x + 46}" y="{y + 36}" fill="{p.body}" font-family="{SANS_FONT}" font-size="11.5" font-weight="600">iOS &amp; macOS Developer</text>
-
-      <!-- Display identity -->
-      <text x="{x + 22}" y="{y + 88}" fill="{p.ink}" font-family="{SANS_FONT}" font-size="34" font-weight="700" letter-spacing="-0.8">Ryuto Hara</text>
-      <text x="{x + 22}" y="{y + 112}" fill="{p.accent}" font-family="{MONO_FONT}" font-size="13.5" font-weight="600">@HR0101</text>{affiliation_block}
-    </g>"""
+    <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="16" fill="{p.plate_bg}" stroke="{p.plate_stroke}" stroke-opacity="{p.plate_stroke_opacity}" stroke-width="1"/>
+    <!-- Subtle LIN white rim light along top edge -->
+    <line x1="20" y1="1" x2="{w - 20}" y2="1" stroke="url(#rimLight)" stroke-width="1"/>{title_bar}"""
 
 
-def _render_student_tiles(age: int, school_num: int, p: ThemePalette) -> str:
-    """Render the Bento layout for enrolled university years (B1-B4)."""
-    # Left column (x=16, w=470): Hero (h=172) + Craft (w=229, h=60) + Portfolio (w=229, h=60)
-    # Right column (x=498, w=326): Age (h=110) + Academic Year Progress (h=122)
-    hero = _render_hero_tile(16, 16, 470, 172, p, show_affiliation=True)
-
-    craft_tile = f"""
-    <g>
-      <rect x="16" y="200" width="229" height="60" rx="16" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="38" y="222" fill="{p.muted}" font-family="{SANS_FONT}" font-size="9.5" font-weight="600" letter-spacing="1.1">PASSION</text>
-      <text x="38" y="245" fill="{p.ink}" font-family="{SANS_FONT}" font-size="16" font-weight="600" letter-spacing="-0.2">I love</text>
-      <g transform="translate(89, 226) scale(0.76)">
-        <path d="{APPLE_PATH}" fill="{p.apple_fill}"/>
-      </g>
-      <rect x="169" y="218" width="54" height="24" rx="12" fill="{p.accent_soft}" stroke="{p.accent_border}" stroke-width="1"/>
-      <text x="196" y="234" text-anchor="middle" fill="{p.accent}" font-family="{MONO_FONT}" font-size="11" font-weight="600">Swift</text>
-    </g>"""
-
-    portfolio_tile = f"""
-    <g>
-      <rect x="257" y="200" width="229" height="60" rx="16" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="279" y="222" fill="{p.muted}" font-family="{SANS_FONT}" font-size="9.5" font-weight="600" letter-spacing="1.1">PORTFOLIO</text>
-      <text x="279" y="245" fill="{p.accent}" font-family="{SANS_FONT}" font-size="16" font-weight="600" letter-spacing="-0.2">hr0101.dev</text>
-      {_render_arrow_circle(456, 230, 15, p)}
-    </g>"""
-
-    age_tile = f"""
-    <g>
-      <rect x="498" y="16" width="326" height="110" rx="18" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="520" y="42" fill="{p.muted}" font-family="{SANS_FONT}" font-size="10.5" font-weight="600" letter-spacing="1.2">AGE</text>
-      <text x="520" y="93" fill="{p.ink}" font-family="{SANS_FONT}" font-size="44" font-weight="700" letter-spacing="-1.6">{age}<tspan dx="5" fill="{p.subtle}" font-size="18" font-weight="600" letter-spacing="0">yo</tspan></text>
-      <text x="520" y="112" fill="{p.muted}" font-family="{MONO_FONT}" font-size="10.5" font-weight="500">Since 2006.01.01</text>
-      {_render_calendar_widget(754, 46, p)}
-    </g>"""
-
-    # 4-segment Apple widget progress bar (x=520..802 -> width 282, 4 segments of 66px + 6px gap)
-    clamped = max(1, min(4, school_num))
-    segments_svg: list[str] = []
-    for idx in range(1, 5):
-        seg_x = 520 + (idx - 1) * 72
-        seg_cx = seg_x + 33
-        if idx < clamped:
-            bar_fill = p.accent
-            bar_class = ""
-            label_fill = p.subtle
-            label_weight = "600"
-        elif idx == clamped:
-            bar_fill = "url(#activeBarGrad)"
-            bar_class = ' class="active-bar"'
-            label_fill = p.accent
-            label_weight = "700"
+def _render_stack_footer(index_label: str, p: LinPalette) -> str:
+    """Render the bottom hairline-separated Stack row (y=260..324)."""
+    tags_svg: list[str] = []
+    # 8 tags total width = 640 + 7*8 = 696px -> x=116..812 (exact right flush at 812!)
+    cursor_x = 116
+    for idx, (label, width) in enumerate(TECH_STACK_ITEMS):
+        cx = cursor_x + width / 2
+        if idx == 0:
+            stroke = p.tag_active_stroke
+            stroke_op = "0.42"
+            text_fill = p.ink
+            text_weight = "500"
         else:
-            bar_fill = p.track
-            bar_class = ""
-            label_fill = p.muted
-            label_weight = "500"
+            stroke = p.hair_color
+            stroke_op = p.hair_opacity
+            text_fill = p.muted
+            text_weight = "400"
 
-        segments_svg.append(
-            f'<rect x="{seg_x}" y="220" width="66" height="8" rx="4" fill="{bar_fill}"{bar_class}/>'
+        tags_svg.append(
+            f'<rect x="{cursor_x}" y="280" width="{width}" height="24" rx="4" '
+            f'fill="{p.tag_bg}" stroke="{stroke}" stroke-opacity="{stroke_op}" stroke-width="1"/>'
         )
-        segments_svg.append(
-            f'<text x="{seg_cx}" y="245" text-anchor="middle" fill="{label_fill}" '
-            f'font-family="{MONO_FONT}" font-size="11" font-weight="{label_weight}">B{idx}</text>'
+        tags_svg.append(
+            f'<text x="{cx}" y="296" text-anchor="middle" fill="{text_fill}" '
+            f'font-family="{MONO_FONT}" font-size="11" font-weight="{text_weight}">{escape(label)}</text>'
         )
+        cursor_x += width + 8
 
+    return f"""
+    <line x1="28" y1="260" x2="812" y2="260" stroke="{p.hair_color}" stroke-opacity="{p.hair_opacity}" stroke-width="1"/>
+    <text x="28" y="296" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">{escape(index_label)}</text>
+    <text x="52" y="296" fill="{p.muted}" font-family="{SANS_FONT}" font-size="12" font-weight="500">Stack</text>
+    {"".join(tags_svg)}"""
+
+
+def _render_left_identity(p: LinPalette, *, show_since: bool = True) -> str:
+    """Render the left identity column (x=28..476, y=36..260)."""
+    since_text = (
+        f'<text x="476" y="232" text-anchor="end" fill="{p.muted}" font-family="{MONO_FONT}" '
+        f'font-size="12" font-weight="400">Since 2006.01.01</text>'
+        if show_since
+        else ""
+    )
+    return f"""
+    <g>
+      <!-- Subtle monochrome backlight behind focal handle -->
+      <ellipse cx="168" cy="120" rx="180" ry="64" fill="url(#softLight)"/>
+
+      <text x="28" y="68" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">01</text>
+      <text x="52" y="68" fill="{p.muted}" font-family="{SANS_FONT}" font-size="12" font-weight="500">Profile</text>
+
+      <!-- Stark LIN headline -->
+      <text x="28" y="132" fill="{p.ink}" font-family="{SANS_FONT}" font-size="52" font-weight="600" letter-spacing="-1.6">HR0101</text>
+
+      <!-- Two-tone LIN subtitle (primary + muted) -->
+      <text x="28" y="168" fill="{p.ink}" font-family="{SANS_FONT}" font-size="15" font-weight="500">iOS &amp; macOS developer<tspan dx="10" fill="{p.dim}" font-weight="400">·</tspan><tspan dx="10" fill="{p.muted}" font-weight="400">Chiba Institute of Technology</tspan></text>
+
+      <!-- Quiet bottom meta -->
+      <line x1="28" y1="204" x2="476" y2="204" stroke="{p.hair_color}" stroke-opacity="{p.hair_opacity}" stroke-width="1"/>
+      <text x="28" y="232" fill="{p.secondary}" font-family="{SANS_FONT}" font-size="13" font-weight="400">I love</text>
+      <g transform="translate(66, 218) scale(0.56)">
+        <path d="{APPLE_PATH}" fill="{p.secondary}"/>
+      </g>
+      {since_text}
+    </g>"""
+
+
+def _render_student_right_column(age: int, school_num: int, p: LinPalette) -> str:
+    """Render Age (02) and Academic year (03) with LIN lit-vs-dashed tiles."""
+    clamped = max(1, min(4, school_num))
     year_labels = {1: "Freshman", 2: "Sophomore", 3: "Junior", 4: "Senior"}
     year_caption = year_labels.get(clamped, f"Year {clamped}")
 
-    grade_tile = f"""
+    # 4 LIN unit tiles across x=532..812 (width 280px: 4 * 64 + 3 * 8 = 280)
+    tiles_svg: list[str] = []
+    for idx in range(1, 5):
+        tx = 532 + (idx - 1) * 72
+        tcx = tx + 32
+        if idx < clamped:
+            # Completed year: mid-lit solid tile
+            tiles_svg.append(
+                f'<rect x="{tx}" y="212" width="64" height="12" rx="3" fill="url(#midTile)" '
+                f'stroke="{p.hair_color}" stroke-opacity="0.16" stroke-width="1"/>'
+            )
+            lbl_fill = p.muted
+            lbl_weight = "400"
+        elif idx == clamped:
+            # Current year: bright silver-white lit tile
+            tiles_svg.append(
+                f'<rect x="{tx}" y="212" width="64" height="12" rx="3" fill="url(#litTile)"/>'
+            )
+            lbl_fill = p.ink
+            lbl_weight = "500"
+        else:
+            # Upcoming year: dashed outline tile (LIN future grammar)
+            tiles_svg.append(
+                f'<rect x="{tx}" y="212" width="64" height="12" rx="3" fill="none" '
+                f'stroke="{p.dashed_stroke}" stroke-opacity="{p.dashed_opacity}" stroke-width="1" stroke-dasharray="3 3"/>'
+            )
+            lbl_fill = p.dim
+            lbl_weight = "400"
+
+        tiles_svg.append(
+            f'<text x="{tcx}" y="242" text-anchor="middle" fill="{lbl_fill}" '
+            f'font-family="{MONO_FONT}" font-size="11" font-weight="{lbl_weight}">B{idx}</text>'
+        )
+
+    return f"""
     <g>
-      <rect x="498" y="138" width="326" height="122" rx="18" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="520" y="164" fill="{p.muted}" font-family="{SANS_FONT}" font-size="10.5" font-weight="600" letter-spacing="1.2">ACADEMIC YEAR</text>
-      <text x="802" y="164" text-anchor="end" fill="{p.accent}" font-family="{MONO_FONT}" font-size="12" font-weight="700">{clamped} / 4</text>
-      <text x="520" y="203" fill="{p.ink}" font-family="{SANS_FONT}" font-size="32" font-weight="700" letter-spacing="-1">B{clamped}<tspan dx="10" fill="{p.subtle}" font-size="13.5" font-weight="500" letter-spacing="0">Undergraduate · {escape(year_caption)}</tspan></text>
-      {"".join(segments_svg)}
+      <!-- 02 Age -->
+      <text x="532" y="68" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">02</text>
+      <text x="556" y="68" fill="{p.muted}" font-family="{SANS_FONT}" font-size="12" font-weight="500">Age</text>
+      <text x="812" y="68" text-anchor="end" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">Jan 1</text>
+
+      <text x="532" y="124" fill="{p.ink}" font-family="{SANS_FONT}" font-size="44" font-weight="600" letter-spacing="-1.2">{age}<tspan dx="8" fill="{p.muted}" font-size="14" font-weight="400" letter-spacing="0">years</tspan></text>
+
+      <line x1="532" y1="144" x2="812" y2="144" stroke="{p.hair_color}" stroke-opacity="{p.hair_opacity}" stroke-width="1"/>
+
+      <!-- 03 Academic year -->
+      <text x="532" y="168" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">03</text>
+      <text x="556" y="168" fill="{p.muted}" font-family="{SANS_FONT}" font-size="12" font-weight="500">Academic year</text>
+      <text x="812" y="168" text-anchor="end" fill="{p.muted}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">{clamped} of 4</text>
+
+      <text x="532" y="200" fill="{p.ink}" font-family="{SANS_FONT}" font-size="24" font-weight="600" letter-spacing="-0.4">B{clamped}<tspan dx="8" fill="{p.muted}" font-size="13" font-weight="400" letter-spacing="0">{escape(year_caption)}</tspan></text>
+      {"".join(tiles_svg)}
     </g>"""
 
-    return "\n".join([hero, craft_tile, portfolio_tile, age_tile, grade_tile])
 
-
-def _render_graduated_tiles(age: int, p: ThemePalette) -> str:
-    """Render the expanded post-graduation Bento layout without the grade tile."""
-    # Left column (x=16, w=512): Expanded Hero (h=172) + Wide Craft Bar (h=60)
-    # Right column (x=540, w=284): Spacious Age (h=122) + Prominent Portfolio (h=110)
-    hero = _render_hero_tile(16, 16, 512, 172, p, show_affiliation=True)
-
-    craft_bar = f"""
+def _render_graduated_right_column(age: int, p: LinPalette) -> str:
+    """Render the expanded post-graduation Age column (Academic year omitted)."""
+    return f"""
     <g>
-      <rect x="16" y="200" width="512" height="60" rx="16" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="38" y="222" fill="{p.muted}" font-family="{SANS_FONT}" font-size="9.5" font-weight="600" letter-spacing="1.1">CRAFT</text>
-      <text x="38" y="245" fill="{p.ink}" font-family="{SANS_FONT}" font-size="16" font-weight="600" letter-spacing="-0.2">I love</text>
-      <g transform="translate(89, 226) scale(0.76)">
-        <path d="{APPLE_PATH}" fill="{p.apple_fill}"/>
-      </g>
-      <rect x="290" y="218" width="60" height="24" rx="12" fill="{p.accent_soft}" stroke="{p.accent_border}" stroke-width="1"/>
-      <text x="320" y="234" text-anchor="middle" fill="{p.accent}" font-family="{MONO_FONT}" font-size="11" font-weight="600">Swift</text>
-      <rect x="358" y="218" width="64" height="24" rx="12" fill="{p.pill_fill}" stroke="{p.pill_stroke}" stroke-width="1"/>
-      <text x="390" y="234" text-anchor="middle" fill="{p.body}" font-family="{MONO_FONT}" font-size="11" font-weight="600">iOS</text>
-      <rect x="430" y="218" width="76" height="24" rx="12" fill="{p.pill_fill}" stroke="{p.pill_stroke}" stroke-width="1"/>
-      <text x="468" y="234" text-anchor="middle" fill="{p.body}" font-family="{MONO_FONT}" font-size="11" font-weight="600">macOS</text>
-    </g>"""
+      <ellipse cx="640" cy="156" rx="120" ry="52" fill="url(#softLight)"/>
 
-    age_tile = f"""
-    <g>
-      <rect x="540" y="16" width="284" height="122" rx="18" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="562" y="42" fill="{p.muted}" font-family="{SANS_FONT}" font-size="10.5" font-weight="600" letter-spacing="1.2">AGE</text>
-      <text x="562" y="99" fill="{p.ink}" font-family="{SANS_FONT}" font-size="46" font-weight="700" letter-spacing="-1.6">{age}<tspan dx="5" fill="{p.subtle}" font-size="18" font-weight="600" letter-spacing="0">yo</tspan></text>
-      <text x="562" y="121" fill="{p.muted}" font-family="{MONO_FONT}" font-size="11" font-weight="500">Since 2006.01.01</text>
-      {_render_calendar_widget(754, 52, p)}
-    </g>"""
+      <text x="532" y="68" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">02</text>
+      <text x="556" y="68" fill="{p.muted}" font-family="{SANS_FONT}" font-size="12" font-weight="500">Age</text>
+      <text x="812" y="68" text-anchor="end" fill="{p.dim}" font-family="{MONO_FONT}" font-size="11.5" font-weight="400">Jan 1</text>
 
-    portfolio_tile = f"""
-    <g>
-      <rect x="540" y="150" width="284" height="110" rx="18" fill="url(#tileGrad)" stroke="{p.tile_stroke}" stroke-width="1"/>
-      <text x="562" y="176" fill="{p.muted}" font-family="{SANS_FONT}" font-size="10.5" font-weight="600" letter-spacing="1.2">PORTFOLIO</text>
-      <text x="562" y="214" fill="{p.accent}" font-family="{SANS_FONT}" font-size="22" font-weight="700" letter-spacing="-0.4">hr0101.dev</text>
-      <text x="562" y="238" fill="{p.subtle}" font-family="{SANS_FONT}" font-size="12.5" font-weight="500">iOS &amp; macOS App Works</text>
-      {_render_arrow_circle(784, 206, 18, p)}
-    </g>"""
+      <text x="532" y="172" fill="{p.ink}" font-family="{SANS_FONT}" font-size="64" font-weight="600" letter-spacing="-2">{age}<tspan dx="10" fill="{p.muted}" font-size="16" font-weight="400" letter-spacing="0">years</tspan></text>
 
-    return "\n".join([hero, craft_bar, age_tile, portfolio_tile])
+      <line x1="532" y1="204" x2="812" y2="204" stroke="{p.hair_color}" stroke-opacity="{p.hair_opacity}" stroke-width="1"/>
+      <text x="532" y="232" fill="{p.muted}" font-family="{MONO_FONT}" font-size="12" font-weight="400">Born Jan 1, 2006</text>
+    </g>"""
 
 
 def render_profile_card(age: int, school: str, theme: ThemeName) -> str:
-    """Return a standalone SVG string for the given age, school state, and theme."""
+    """Return a standalone SVG string for the Top LIN profile window."""
     p = PALETTES[theme]
     if school == "graduated":
-        title_text = f"Ryuto Hara (@HR0101) — Chiba Institute of Technology ({age}yo)"
-        body_tiles = _render_graduated_tiles(age, p)
+        title_text = f"HR0101 — Chiba Institute of Technology ({age}yo)"
+        right_col = _render_graduated_right_column(age, p)
+        footer = _render_stack_footer("03", p)
     else:
         school_num = int(school)
-        title_text = f"Ryuto Hara (@HR0101) — Chiba Institute of Technology — B{school_num} ({age}yo)"
-        body_tiles = _render_student_tiles(age, school_num, p)
+        title_text = f"HR0101 — Chiba Institute of Technology — B{school_num} ({age}yo)"
+        right_col = _render_student_right_column(age, school_num, p)
+        footer = _render_stack_footer("04", p)
 
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{CARD_WIDTH}" height="{CARD_HEIGHT}" viewBox="0 0 {CARD_WIDTH} {CARD_HEIGHT}" role="img" aria-label="{escape(title_text)}">
+    window = _render_window_chrome(CARD_WIDTH, TOP_CARD_HEIGHT, "hr0101.dev ↗", p)
+    left_col = _render_left_identity(p, show_since=(school != "graduated"))
+
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{CARD_WIDTH}" height="{TOP_CARD_HEIGHT}" viewBox="0 0 {CARD_WIDTH} {TOP_CARD_HEIGHT}" role="img" aria-label="{escape(title_text)}">
   <title>{escape(title_text)}</title>
   <defs>
-    <linearGradient id="tileGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="{p.tile_fill}"/>
-      <stop offset="100%" stop-color="{p.tile_fill_alt}"/>
+    <linearGradient id="rimLight" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="{p.rim_color}" stop-opacity="0"/>
+      <stop offset="50%" stop-color="{p.rim_color}" stop-opacity="{p.rim_opacity}"/>
+      <stop offset="100%" stop-color="{p.rim_color}" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="activeBarGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="{p.accent}"/>
-      <stop offset="100%" stop-color="{p.accent_end}"/>
+    <radialGradient id="softLight" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="{p.halo_color}" stop-opacity="{p.halo_opacity}"/>
+      <stop offset="100%" stop-color="{p.halo_color}" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="litTile" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="{p.lit_top}"/>
+      <stop offset="100%" stop-color="{p.lit_bottom}"/>
     </linearGradient>
-    <filter id="auroraBlur" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="28"/>
-    </filter>
+    <linearGradient id="midTile" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="{p.mid_top}"/>
+      <stop offset="100%" stop-color="{p.mid_bottom}"/>
+    </linearGradient>
   </defs>
   <style>
-    @keyframes driftA {{
-      0%, 100% {{ transform: translate(0px, 0px) scale(1); }}
-      50% {{ transform: translate(-12px, 8px) scale(1.06); }}
-    }}
-    @keyframes driftB {{
-      0%, 100% {{ transform: translate(0px, 0px) scale(1); }}
-      50% {{ transform: translate(10px, -10px) scale(1.05); }}
-    }}
-    @keyframes pulseDot {{
-      0%, 100% {{ opacity: 1; }}
-      50% {{ opacity: 0.45; }}
-    }}
-    @keyframes pulseBar {{
-      0%, 100% {{ opacity: 1; }}
-      50% {{ opacity: 0.78; }}
-    }}
-    .orb-drift-a {{
-      animation: driftA 11s ease-in-out infinite;
-      transform-box: fill-box;
-      transform-origin: center;
-    }}
-    .orb-drift-b {{
-      animation: driftB 14s ease-in-out infinite;
-      transform-box: fill-box;
-      transform-origin: center;
-    }}
-    .pulse-dot {{
-      animation: pulseDot 3.2s ease-in-out infinite;
-    }}
-    .active-bar {{
-      animation: pulseBar 3.6s ease-in-out infinite;
-    }}
-    @media (prefers-reduced-motion: reduce) {{
-      .orb-drift-a, .orb-drift-b, .pulse-dot, .active-bar {{
-        animation: none;
-      }}
-    }}
+    text {{ font-variant-numeric: tabular-nums; }}
   </style>
 
-  <!-- Outer Bento shell -->
-  <rect x="0.5" y="0.5" width="{CARD_WIDTH - 1}" height="{CARD_HEIGHT - 1}" rx="24" fill="{p.shell_fill}" stroke="{p.shell_stroke}" stroke-width="1"/>
-  {body_tiles}
+  {window}
+  {left_col}
+  <!-- Signature LIN hairline vline -->
+  <line x1="504" y1="56" x2="504" y2="240" stroke="{p.hair_color}" stroke-opacity="{p.hair_opacity}" stroke-width="1"/>
+  {right_col}
+  {footer}
 </svg>
 """
 
 
 def write_profile_cards(age: int, school: str, assets_dir: Path) -> tuple[Path, Path]:
-    """Write Light and Dark SVG profile cards into `assets_dir`."""
+    """Write Light and Dark Top profile SVG cards into `assets_dir`."""
     assets_dir.mkdir(parents=True, exist_ok=True)
     light_path = assets_dir / "profile-card-light.svg"
     dark_path = assets_dir / "profile-card-dark.svg"

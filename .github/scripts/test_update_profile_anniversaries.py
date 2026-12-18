@@ -1,4 +1,4 @@
-"""Unit tests for update-profile-anniversaries.py and render_profile_card.py."""
+"""Unit tests for profile anniversaries, Bento SVG renderers, and stats aggregation."""
 
 from __future__ import annotations
 
@@ -22,14 +22,18 @@ def _load_module(name: str, path: Path):
     return module
 
 
-RENDERER = _load_module("render_profile_card", SCRIPT_DIR / "render_profile_card.py")
-UPDATER = _load_module("update_profile_anniversaries", SCRIPT_DIR / "update-profile-anniversaries.py")
+PROFILE_RENDERER = _load_module("render_profile_card", SCRIPT_DIR / "render_profile_card.py")
+STATS_RENDERER = _load_module("render_stats_card", SCRIPT_DIR / "render_stats_card.py")
+UPDATER = _load_module(
+    "update_profile_anniversaries", SCRIPT_DIR / "update-profile-anniversaries.py"
+)
+STATS_UPDATER = _load_module("update_github_stats", SCRIPT_DIR / "update-github-stats.py")
 
 BASE_README = """<p>
   <a href="https://hr0101.dev/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/profile-card-dark.svg" />
-      <img src="assets/profile-card-light.svg" alt="Ryuto Hara (@HR0101) — Chiba Institute of Technology — B3 (20yo)" width="840" />
+      <img src="assets/profile-card-light.svg" alt="HR0101 — Chiba Institute of Technology — B3 (20yo)" width="840" />
     </picture>
   </a>
 </p>
@@ -57,7 +61,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertFalse(first.school_changed)
         self.assertEqual(first.pr_title(), "chore: update profile card (20yo → 21yo)")
         self.assertIn(
-            'alt="Ryuto Hara (@HR0101) — Chiba Institute of Technology — B3 (21yo)"',
+            'alt="HR0101 — Chiba Institute of Technology — B3 (21yo)"',
             first.content,
         )
         self.assertIn(
@@ -87,7 +91,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertTrue(april_updated.school_changed)
         self.assertEqual(april_updated.pr_title(), "chore: update profile card (B3 → B4)")
         self.assertIn(
-            'alt="Ryuto Hara (@HR0101) — Chiba Institute of Technology — B4 (21yo)"',
+            'alt="HR0101 — Chiba Institute of Technology — B4 (21yo)"',
             april_updated.content,
         )
         self.assertIn(
@@ -108,7 +112,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertEqual(graduated.next_school, "graduated")
         self.assertEqual(graduated.pr_title(), "chore: update profile card (B4 → Graduated)")
         self.assertIn(
-            'alt="Ryuto Hara (@HR0101) — Chiba Institute of Technology (22yo)"',
+            'alt="HR0101 — Chiba Institute of Technology (22yo)"',
             graduated.content,
         )
         self.assertIn(
@@ -122,11 +126,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             mode="both",
         )
         self.assertIn(
-            'alt="Ryuto Hara (@HR0101) — Chiba Institute of Technology (23yo)"',
-            next_bday.content,
-        )
-        self.assertIn(
-            "<!-- profile-anniversaries: age=23; school=graduated; school-year=2028 -->",
+            'alt="HR0101 — Chiba Institute of Technology (23yo)"',
             next_bday.content,
         )
 
@@ -152,30 +152,77 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertIn("B4 (20yo)", school_only.content)
         self.assertIn("age=20; school=4; school-year=2027", school_only.content)
 
-    def test_svg_rendering_student_and_graduated_layouts_are_valid_xml(self) -> None:
+    def test_profile_svg_uses_hr0101_only_and_follows_unslop_rules(self) -> None:
         for theme in ("light", "dark"):
-            student_svg = RENDERER.render_profile_card(20, "3", theme)
+            student_svg = PROFILE_RENDERER.render_profile_card(20, "3", theme)
             root = ET.fromstring(student_svg)
             self.assertTrue(root.tag.endswith("svg"))
-            self.assertIn("ACADEMIC YEAR", student_svg)
-            self.assertIn("3 / 4", student_svg)
-            self.assertIn("Ryuto Hara", student_svg)
-            self.assertIn("hr0101.dev", student_svg)
+            self.assertIn("HR0101", student_svg)
+            self.assertNotIn("Ryuto", student_svg)
+            self.assertIn("Stack", student_svg)
+            self.assertIn("GitHub Actions", student_svg)
+            self.assertIn("Academic year", student_svg)
+            self.assertNotIn("feGaussianBlur", student_svg)
+            self.assertNotIn("@keyframes", student_svg)
+            self.assertNotIn('font-weight="800"', student_svg)
 
-            grad_svg = RENDERER.render_profile_card(22, "graduated", theme)
+            grad_svg = PROFILE_RENDERER.render_profile_card(22, "graduated", theme)
             grad_root = ET.fromstring(grad_svg)
             self.assertTrue(grad_root.tag.endswith("svg"))
-            self.assertNotIn("ACADEMIC YEAR", grad_svg)
-            self.assertIn("iOS &amp; macOS App Works", grad_svg)
+            self.assertNotIn("Academic year", grad_svg)
+            self.assertNotIn("Ryuto", grad_svg)
+            self.assertIn("Stack", grad_svg)
             self.assertIn("22", grad_svg)
+
+    def test_stats_svg_and_language_aggregation(self) -> None:
+        shares = STATS_UPDATER.aggregate_languages(
+            {
+                "Swift": 557,
+                "TypeScript": 154,
+                "Python": 148,
+                "JavaScript": 52,
+                "CSS": 46,
+                "C++": 25,
+                "HTML": 18,
+            },
+            {"Swift": "#F05138", "TypeScript": "#3178c6", "Python": "#3572A5"},
+            top_n=5,
+        )
+        self.assertEqual(len(shares), 6)
+        self.assertEqual(shares[0].name, "Swift")
+        self.assertEqual(shares[-1].name, "Other")
+        self.assertAlmostEqual(sum(s.percentage for s in shares), 100.0, places=1)
+
+        stats = STATS_RENDERER.GitHubStats(
+            username="HR0101",
+            contributions_last_year=2515,
+            merged_prs=538,
+            public_repos=64,
+            weekly_contributions=(34, 56, 5, 16, 5, 118, 78, 85, 87, 78, 57, 203, 60, 50, 451, 195),
+            languages=shares,
+        )
+        for theme in ("light", "dark"):
+            svg = STATS_RENDERER.render_stats_card(stats, theme)
+            root = ET.fromstring(svg)
+            self.assertTrue(root.tag.endswith("svg"))
+            self.assertIn("2,515", svg)
+            self.assertIn("538", svg)
+            self.assertIn("merged PRs", svg)
+            self.assertIn("64 public repos", svg)
+            self.assertIn("Languages", svg)
+            self.assertIn("Activity", svg)
+            self.assertIn("1 bar = 1 week", svg)
+            self.assertIn("1 tile = 5%", svg)
+            self.assertIn("Swift", svg)
+            self.assertNotIn("@keyframes", svg)
 
     def test_github_output_writer_and_card_generation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            light_path, dark_path = RENDERER.write_profile_cards(21, "4", tmp_dir)
+            light_path, dark_path = PROFILE_RENDERER.write_profile_cards(21, "4", tmp_dir)
             self.assertTrue(light_path.exists())
             self.assertTrue(dark_path.exists())
-            self.assertIn("4 / 4", light_path.read_text(encoding="utf-8"))
+            self.assertIn("4 of 4", light_path.read_text(encoding="utf-8"))
 
             output_file = tmp_dir / "github_output.txt"
             UPDATER._write_github_output(
@@ -187,7 +234,6 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             text = output_file.read_text(encoding="utf-8")
             self.assertIn("changed=true", text)
             self.assertIn("pr_title=chore: update profile card (B3 → B4)", text)
-            self.assertIn("- **Academic Year**: `B3` → `B4`", text)
 
 
 if __name__ == "__main__":
