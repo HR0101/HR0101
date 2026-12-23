@@ -32,7 +32,7 @@ UPDATER = _load_module(
 STATS_UPDATER = _load_module("update_github_stats", SCRIPT_DIR / "update-github-stats.py")
 
 BASE_README = """<p>
-<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101，千葉工業大学の3年，20歳．この1年のGitHubの活動" width="846" /></picture></a>
+<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101, Chiba Institute of Technology, 3rd year, age 20. A year of GitHub contributions" width="846" /></picture></a>
 </p>
 <!-- profile-anniversaries: age=20; school=3; school-year=2026 -->
 """
@@ -105,7 +105,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertFalse(first.school_changed)
         self.assertEqual(first.pr_title(), "chore: update profile (20yo → 21yo)")
         self.assertIn(
-            'alt="HR0101，千葉工業大学の3年，21歳．',
+            'alt="HR0101, Chiba Institute of Technology, 3rd year, age 21.',
             first.content,
         )
         self.assertIn(
@@ -135,7 +135,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertTrue(april_updated.school_changed)
         self.assertEqual(april_updated.pr_title(), "chore: update profile (B3 → B4)")
         self.assertIn(
-            'alt="HR0101，千葉工業大学の4年，21歳．',
+            'alt="HR0101, Chiba Institute of Technology, 4th year, age 21.',
             april_updated.content,
         )
         self.assertIn(
@@ -144,7 +144,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         )
 
     def test_graduation_after_b4_switches_to_graduated(self) -> None:
-        b4_readme = BASE_README.replace("3年，20歳", "4年，22歳").replace(
+        b4_readme = BASE_README.replace("3rd year, age 20", "4th year, age 22").replace(
             "age=20; school=3; school-year=2026",
             "age=22; school=4; school-year=2027",
         )
@@ -156,7 +156,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertEqual(graduated.next_school, "graduated")
         self.assertEqual(graduated.pr_title(), "chore: update profile (B4 → Graduated)")
         self.assertIn(
-            'alt="HR0101，千葉工業大学を卒業，22歳．',
+            'alt="HR0101, Chiba Institute of Technology, Graduated, age 22.',
             graduated.content,
         )
         self.assertIn(
@@ -170,12 +170,12 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             mode="both",
         )
         self.assertIn(
-            'alt="HR0101，千葉工業大学を卒業，23歳．',
+            'alt="HR0101, Chiba Institute of Technology, Graduated, age 23.',
             next_bday.content,
         )
 
     def test_mismatch_between_visible_and_state_raises(self) -> None:
-        broken = BASE_README.replace("20歳", "21歳")
+        broken = BASE_README.replace("age 20.", "age 21.")
         with self.assertRaises(SystemExit):
             UPDATER.update_readme_content(broken, today=date(2027, 1, 1))
 
@@ -185,7 +185,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             today=date(2027, 4, 1),
             mode="age",
         )
-        self.assertIn("3年，21歳", age_only.content)
+        self.assertIn("3rd year, age 21", age_only.content)
         self.assertIn("age=21; school=3; school-year=2026", age_only.content)
 
         school_only = UPDATER.update_readme_content(
@@ -193,7 +193,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             today=date(2027, 4, 1),
             mode="school",
         )
-        self.assertIn("4年，20歳", school_only.content)
+        self.assertIn("4th year, age 20", school_only.content)
         self.assertIn("age=20; school=4; school-year=2027", school_only.content)
 
     def test_repository_readme_matches_patterns(self) -> None:
@@ -225,21 +225,29 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         referenced = set(re.findall(r"assets/([\w-]+\.svg)", readme))
         self.assertEqual(referenced, set(_render(_make_stats())))
 
+    def test_visible_text_is_english_only(self) -> None:
+        readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
+        self.assertTrue(readme.isascii())
+        for school in ("1", "2", "3", "4", "graduated"):
+            for name, svg in _render(_make_stats(), school=school).items():
+                with self.subTest(name=name, school=school):
+                    self.assertTrue(svg.isascii())
+
     def test_hero_title_follows_profile_state(self) -> None:
         stats = _make_stats()
-        self.assertIn("千葉工業大学の3年，20歳", _render(stats)["planet-light.svg"])
+        self.assertIn("Chiba Institute of Technology, 3rd year, age 20", _render(stats)["planet-light.svg"])
         graduated = _render(stats, 22, "graduated")["planet-light.svg"]
-        self.assertIn("千葉工業大学を卒業，22歳", graduated)
+        self.assertIn("Chiba Institute of Technology, Graduated, age 22", graduated)
 
     def test_titles_show_numbers(self) -> None:
         svgs = _render(_make_stats())
-        self.assertIn("コントリビューション 1,701，活動日 243，最長連続日 2，1日の最多 7", svgs["planet-light.svg"])
-        self.assertIn("Swift 57.7%，TypeScript 14.6%，Python 14.3%", svgs["languages-light.svg"])
-        self.assertIn("マージしたPR 588，この1年 455，マージ率 98.0%", svgs["pull-requests-light.svg"])
-        self.assertIn("追加行 411,600，削除行 82,320，変更ファイル 1,764", svgs["code-changes-light.svg"])
-        self.assertIn("最多の時刻 1:00", svgs["commits-light.svg"])
-        self.assertIn("Issue 310，クローズ 155，オープン 155", svgs["issues-light.svg"])
-        self.assertIn("公開リポジトリ 64，この1年 37，リリース 51", svgs["repositories-light.svg"])
+        self.assertIn("Contributions 1,701, Active days 243, Longest streak 2, Best day 7", svgs["planet-light.svg"])
+        self.assertIn("Swift 57.7%, TypeScript 14.6%, Python 14.3%", svgs["languages-light.svg"])
+        self.assertIn("Merged PRs 588, Past year 455, Merge rate 98.0%", svgs["pull-requests-light.svg"])
+        self.assertIn("Additions 411,600, Deletions 82,320, Changed files 1,764", svgs["code-changes-light.svg"])
+        self.assertIn("Peak hour 1:00", svgs["commits-light.svg"])
+        self.assertIn("Issues 310, Closed 155, Open 155", svgs["issues-light.svg"])
+        self.assertIn("Public repos 64, Past year 37, Releases 51", svgs["repositories-light.svg"])
 
     def test_months_end_with_current_month_and_cover_a_year(self) -> None:
         months = RENDERER.list_recent_months(date(2027, 2, 3))

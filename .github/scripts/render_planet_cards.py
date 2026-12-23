@@ -128,9 +128,12 @@ DAYS_PER_YEAR = 365
 
 # GitHubの曜日は日曜が0．表示は月曜から始める
 WEEKDAY_ORDER: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 0)
-WEEKDAY_NAMES = "日月火水木金土"
+WEEKDAY_NAMES = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
-SCHOOL_NAME = "千葉工業大学"
+SCHOOL_NAME = "Chiba Institute of Technology"
+SCHOOL_NAME_LINES = ("Chiba Institute", "of Technology")
+ORDINAL_SUFFIXES = {1: "st", 2: "nd", 3: "rd"}
 GRADUATED = "graduated"
 
 STATE_PATTERN = re.compile(
@@ -154,7 +157,8 @@ class TextStyle:
 
 # Hの縦線を左端にそろえるため，名前だけ少し左へ出す
 HERO_NAME = TextStyle("black", 76, -3, 62)
-HERO_PROFILE = TextStyle("medium", 30, 0, 110)
+HERO_PROFILE = TextStyle("medium", 30, 0, 108)
+HERO_PROFILE_LINE_HEIGHT = 36.0
 HERO_TOTAL = TextStyle("black", 116, -4, 524)
 HERO_NUMBER = TextStyle("black", 64, 0, 524)
 HERO_LABEL = TextStyle("medium", 30, 0, 578)
@@ -167,7 +171,7 @@ MONTH_LABEL = TextStyle("medium", 18, 0, 102)
 AXIS_LABEL = TextStyle("medium", 16, 0, 139)
 
 # 数字を置く列の左端と幅
-HERO_COLUMNS: tuple[tuple[float, float], ...] = ((0, 350), (364, 120), (508, 170), (708, 138))
+HERO_COLUMNS: tuple[tuple[float, float], ...] = ((0, 280), (300, 160), (490, 200), (724, 122))
 EVEN_COLUMNS: tuple[tuple[float, float], ...] = ((0, 120), (146, 120), (292, 118))
 TOTAL_COLUMNS: tuple[tuple[float, float], ...] = ((0, 146), (162, 104), (284, 118))
 WEEKDAY_NUMBER_WIDTH = 52.0
@@ -277,11 +281,17 @@ def read_profile_state(readme: str) -> ProfileState:
     return ProfileState(age=int(match.group("age")), school=match.group("school"))
 
 
-def describe_profile(state: ProfileState) -> str:
-    """所属と年齢を1行の文にする．"""
+def describe_status(state: ProfileState) -> str:
+    """学年と年齢を英語で書く．学年は1〜4だけなので，11th などの例外は考えない．"""
     if state.school == GRADUATED:
-        return f"{SCHOOL_NAME}を卒業，{state.age}歳"
-    return f"{SCHOOL_NAME}の{state.school}年，{state.age}歳"
+        return f"Graduated, age {state.age}"
+    suffix = ORDINAL_SUFFIXES.get(int(state.school), "th")
+    return f"{state.school}{suffix} year, age {state.age}"
+
+
+def describe_profile(state: ProfileState) -> str:
+    """所属，学年，年齢を1行にまとめる．"""
+    return f"{SCHOOL_NAME}, {describe_status(state)}"
 
 
 # ---- 文字と点の部品 ----
@@ -459,7 +469,7 @@ def _render_metric(
 
 def _describe_metrics(metrics: Iterable[Metric]) -> str:
     """読み上げ用に，数字と名前を1行にまとめる．"""
-    return "，".join(f"{metric.label} {metric.number}" for metric in metrics)
+    return ", ".join(f"{metric.label} {metric.number}" for metric in metrics)
 
 
 # ---- 集計 ----
@@ -500,10 +510,10 @@ def summarize_year(stats: GitHubStats) -> tuple[Metric, ...]:
     """主役の画像に載せる4つの数字を作る．"""
     busiest = max((activity.count for activity in stats.days), default=0)
     return (
-        Metric(f"{stats.contributions:,}", "コントリビューション"),
-        Metric(f"{count_active_days(stats.days):,}", "活動日"),
-        Metric(f"{find_longest_streak(stats.days):,}", "最長連続日"),
-        Metric(f"{busiest:,}", "1日の最多"),
+        Metric(f"{stats.contributions:,}", "Contributions"),
+        Metric(f"{count_active_days(stats.days):,}", "Active days"),
+        Metric(f"{find_longest_streak(stats.days):,}", "Longest streak"),
+        Metric(f"{busiest:,}", "Best day"),
     )
 
 
@@ -588,7 +598,7 @@ def render_hero(stats: GitHubStats, state: ProfileState, theme: ThemeName) -> st
     busiest = max((activity.count for activity in stats.days), default=0)
     unit = _unit_per_dot(busiest, RING_MAX_DOTS, smallest=RING_MIN_UNIT)
     back, front = _render_ring(stats.days, unit, p)
-    profile = describe_profile(state)
+    profile_lines = (*SCHOOL_NAME_LINES, describe_status(state))
     metrics = summarize_year(stats)
     number_styles = (HERO_TOTAL, HERO_NUMBER, HERO_NUMBER, HERO_NUMBER)
     circle = f'cx="{PLANET_X}" cy="{PLANET_Y}"'
@@ -603,14 +613,18 @@ def render_hero(stats: GitHubStats, state: ProfileState, theme: ThemeName) -> st
             f'<circle {circle} r="{PLANET_RADIUS}" fill="none" stroke="url(#rim)" stroke-width="2"/>',
             front,
             _text("HR0101", HERO_NAME, p.ink),
-            _text(profile, HERO_PROFILE, p.muted),
+            *(
+                _text(line, replace(HERO_PROFILE, y=HERO_PROFILE.y + index * HERO_PROFILE_LINE_HEIGHT), p.muted)
+                for index, line in enumerate(profile_lines)
+            ),
             *(
                 _render_metric(metric, column, style, HERO_LABEL, p)
                 for metric, column, style in zip(metrics, HERO_COLUMNS, number_styles)
             ),
         )
     )
-    return _svg(HERO_WIDTH, HERO_HEIGHT, f"HR0101，{profile}．{_describe_metrics(metrics)}", body, _render_planet_defs(p))
+    title = f"HR0101, {describe_profile(state)}. {_describe_metrics(metrics)}"
+    return _svg(HERO_WIDTH, HERO_HEIGHT, title, body, _render_planet_defs(p))
 
 
 # ---- 下に並ぶ画像 ----
@@ -658,7 +672,7 @@ def render_languages(stats: GitHubStats, p: Palette) -> str:
         )
     metrics = tuple(
         Metric(f"{share.percentage:.1f}%", share.name, colors[share.name]) for share in top
-    ) or (Metric("0", "言語"),)
+    ) or (Metric("0", "Languages"),)
     return _render_tile(metrics, EVEN_COLUMNS, dots.render(), p)
 
 
@@ -690,7 +704,7 @@ def render_weekdays(stats: GitHubStats, p: Palette) -> str:
         style = _shrink_to_fit(number, WEEKDAY_NUMBER, WEEKDAY_NUMBER_WIDTH)
         labels.append(_centered_text(number, center, style, p.ink))
         labels.append(_centered_text(WEEKDAY_NAMES[weekday], center, WEEKDAY_LABEL, p.muted))
-    title = "，".join(f"{WEEKDAY_NAMES[weekday]} {totals[weekday]:,}" for weekday in WEEKDAY_ORDER)
+    title = ", ".join(f"{WEEKDAY_NAMES[weekday]} {totals[weekday]:,}" for weekday in WEEKDAY_ORDER)
     return _svg(TILE_WIDTH, TILE_HEIGHT, title, dots.render() + "".join(labels))
 
 
@@ -722,8 +736,8 @@ def render_months(stats: GitHubStats, p: Palette) -> str:
         center = left + MONTH_DOT_STEP * (MONTH_COLUMNS - 1) / 2
         number_style = _shrink_to_fit(f"{total:,}", MONTH_NUMBER, MONTH_NUMBER_WIDTH)
         labels.append(_centered_text(f"{total:,}", center, replace(number_style, y=top + MONTH_NUMBER.y), p.ink))
-        labels.append(_centered_text(f"{month[1]}月", center, replace(MONTH_LABEL, y=top + MONTH_LABEL.y), p.muted))
-    title = "，".join(f"{month}月 {by_month[year, month]:,}" for year, month in months)
+        labels.append(_centered_text(MONTH_NAMES[month[1] - 1], center, replace(MONTH_LABEL, y=top + MONTH_LABEL.y), p.muted))
+    title = ", ".join(f"{MONTH_NAMES[month - 1]} {by_month[year, month]:,}" for year, month in months)
     return _svg(TILE_WIDTH, TILE_HEIGHT, title, dots.render() + "".join(labels))
 
 
@@ -746,13 +760,13 @@ def render_commits(stats: GitHubStats, p: Palette) -> str:
             color=p.orange if hour == busiest else p.blue,
         )
     axis = "".join(
-        _text(f"{hour}時", replace(AXIS_LABEL, x=HOUR_LEFT - HOUR_DOT_RADIUS + hour * HOUR_PILLAR_STEP), p.muted)
+        _text(f"{hour}:00", replace(AXIS_LABEL, x=HOUR_LEFT - HOUR_DOT_RADIUS + hour * HOUR_PILLAR_STEP), p.muted)
         for hour in HOUR_LABELS
     )
     recent = count_last_year((moment.date() for moment in stats.commit_times), last_day(stats))
-    metrics = (Metric(f"{len(stats.commit_times):,}", "コミット"), Metric(f"{recent:,}", "この1年"))
+    metrics = (Metric(f"{len(stats.commit_times):,}", "Commits"), Metric(f"{recent:,}", "Past year"))
     if stats.commit_times:
-        metrics += (Metric(f"{busiest}:00", "最多の時刻", p.orange),)
+        metrics += (Metric(f"{busiest}:00", "Peak hour", p.orange),)
     return _render_tile(metrics, TOTAL_COLUMNS, dots.render() + axis, p)
 
 
@@ -787,11 +801,11 @@ def render_code_changes(stats: GitHubStats, p: Palette) -> str:
                 color=color,
             )
         if index % CODE_LABEL_EVERY == 0:
-            axis.append(_text(f"{month[1]}月", replace(AXIS_LABEL, x=left - CODE_DOT_RADIUS), p.muted))
+            axis.append(_text(MONTH_NAMES[month[1] - 1], replace(AXIS_LABEL, x=left - CODE_DOT_RADIUS), p.muted))
     metrics = (
-        Metric(f"{sum(pull_request.additions for pull_request in merged):,}", "追加行", p.blue),
-        Metric(f"{sum(pull_request.deletions for pull_request in merged):,}", "削除行", p.orange),
-        Metric(f"{sum(pull_request.changed_files for pull_request in merged):,}", "変更ファイル"),
+        Metric(f"{sum(pull_request.additions for pull_request in merged):,}", "Additions", p.blue),
+        Metric(f"{sum(pull_request.deletions for pull_request in merged):,}", "Deletions", p.orange),
+        Metric(f"{sum(pull_request.changed_files for pull_request in merged):,}", "Changed files"),
     )
     return _render_tile(metrics, EVEN_COLUMNS, dots.render() + "".join(axis), p)
 
@@ -814,9 +828,9 @@ def render_pull_requests(stats: GitHubStats, p: Palette) -> str:
     count = math.ceil(len(merged_dates) / unit)
     colors = [_spectrum(p, _quantize(i / max(count, 1), RING_COLOR_STEPS)) for i in range(count)]
     metrics = (
-        Metric(f"{len(merged_dates):,}", "マージしたPR"),
-        Metric(f"{count_last_year(merged_dates, last_day(stats)):,}", "この1年"),
-        Metric(f"{len(merged_dates) / max(finished, 1) * 100:.1f}%", "マージ率"),
+        Metric(f"{len(merged_dates):,}", "Merged PRs"),
+        Metric(f"{count_last_year(merged_dates, last_day(stats)):,}", "Past year"),
+        Metric(f"{len(merged_dates) / max(finished, 1) * 100:.1f}%", "Merge rate"),
     )
     return _render_tile(metrics, TOTAL_COLUMNS, _render_grid(colors), p)
 
@@ -828,9 +842,9 @@ def render_issues(stats: GitHubStats, p: Palette) -> str:
     closed = min(math.ceil(stats.closed_issues / unit), count)
     colors = [p.violet] * closed + [p.dim] * (count - closed)
     metrics = (
-        Metric(f"{stats.issues:,}", "Issue"),
-        Metric(f"{stats.closed_issues:,}", "クローズ", p.violet),
-        Metric(f"{stats.issues - stats.closed_issues:,}", "オープン", p.dim),
+        Metric(f"{stats.issues:,}", "Issues"),
+        Metric(f"{stats.closed_issues:,}", "Closed", p.violet),
+        Metric(f"{stats.issues - stats.closed_issues:,}", "Open", p.dim),
     )
     return _render_tile(metrics, TOTAL_COLUMNS, _render_grid(colors), p)
 
@@ -842,9 +856,9 @@ def render_repositories(stats: GitHubStats, p: Palette) -> str:
     colors = [language_colors.get(repository.language or "", p.dim) for repository in ordered]
     created = count_last_year((repository.created_on for repository in ordered), last_day(stats))
     metrics = (
-        Metric(f"{len(ordered):,}", "公開リポジトリ"),
-        Metric(f"{created:,}", "この1年"),
-        Metric(f"{stats.releases:,}", "リリース"),
+        Metric(f"{len(ordered):,}", "Public repos"),
+        Metric(f"{created:,}", "Past year"),
+        Metric(f"{stats.releases:,}", "Releases"),
     )
     return _render_tile(metrics, TOTAL_COLUMNS, _render_grid(colors), p)
 
