@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from functools import lru_cache
 from html import escape
 import json
@@ -68,6 +68,7 @@ TILE_MAX_STEP = 26.0
 GRID_DOT_RATIO = 0.35
 
 TOP_LANGUAGES = 3
+REPOSITORY_LANGUAGES = 2
 LANGUAGE_DOTS = 100
 LANGUAGE_ROWS = 5
 LANGUAGE_LEFT = 8.0
@@ -123,14 +124,23 @@ CODE_DOT_STEP = 7.6
 CODE_DOT_RADIUS = 2.9
 CODE_LABEL_EVERY = 3
 
+# 月ごとのリリース
+RELEASE_LEFT = 5.0
+RELEASE_BOTTOM = 112.0
+RELEASE_PILLAR_STEP = 34.4
+RELEASE_COLUMNS = 2
+RELEASE_DOT_STEP = 13.0
+RELEASE_DOT_RADIUS = 5.2
+RELEASE_MAX_DOTS = 18
+
 GRID_MAX_DOTS = 1000
-DAYS_PER_YEAR = 365
 
 # GitHubの曜日は日曜が0．表示は月曜から始める
 WEEKDAY_ORDER: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 0)
 WEEKDAY_NAMES = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
+ROLE = "iOS & macOS developer"
 SCHOOL_NAME = "Chiba Institute of Technology"
 SCHOOL_NAME_LINES = ("Chiba Institute", "of Technology")
 ORDINAL_SUFFIXES = {1: "st", 2: "nd", 3: "rd"}
@@ -173,7 +183,10 @@ AXIS_LABEL = TextStyle("medium", 16, 0, 139)
 # 数字を置く列の左端と幅
 HERO_COLUMNS: tuple[tuple[float, float], ...] = ((0, 280), (300, 160), (490, 200), (724, 122))
 EVEN_COLUMNS: tuple[tuple[float, float], ...] = ((0, 120), (146, 120), (292, 118))
-TOTAL_COLUMNS: tuple[tuple[float, float], ...] = ((0, 146), (162, 104), (284, 118))
+# 合計と，足すと合計になる3つの内訳
+BREAKDOWN_COLUMNS: tuple[tuple[float, float], ...] = ((0, 92), (114, 92), (226, 82), (322, 90))
+RELEASE_METRIC_COLUMNS: tuple[tuple[float, float], ...] = ((0, 104), (114, 100), (226, 180))
+COMMIT_COLUMNS: tuple[tuple[float, float], ...] = ((0, 90), (104, 98), (214, 108), (334, 86))
 WEEKDAY_NUMBER_WIDTH = 52.0
 MONTH_NUMBER_WIDTH = 60.0
 LABEL_DOT_RADIUS = 5.0
@@ -250,6 +263,12 @@ class Repository:
 
 
 @dataclass(frozen=True)
+class Release:
+    repository_id: str
+    published_on: date
+
+
+@dataclass(frozen=True)
 class PullRequest:
     """公開リポジトリへのPR．merged_on はマージしていなければ None．"""
 
@@ -268,9 +287,11 @@ class GitHubStats:
     pull_requests: tuple[PullRequest, ...]
     issues: int
     closed_issues: int
-    releases: int
     languages: tuple[LanguageShare, ...]
     repositories: tuple[Repository, ...]
+    outside_commit_times: tuple[datetime, ...]
+    release_count: int
+    releases: tuple[Release, ...]
 
 
 def read_profile_state(readme: str) -> ProfileState:
@@ -492,12 +513,6 @@ def last_day(stats: GitHubStats) -> date:
     return stats.days[-1].day if stats.days else date.today()
 
 
-def count_last_year(dates: Iterable[date], today: date) -> int:
-    """today までの1年間に入る日付を数える．"""
-    year_ago = today - timedelta(days=DAYS_PER_YEAR)
-    return sum(day > year_ago for day in dates)
-
-
 def list_recent_months(today: date) -> tuple[tuple[int, int], ...]:
     """today の月で終わる12か月を，（年，月）で古い順に返す．"""
     latest = today.year * 12 + today.month - 1
@@ -598,7 +613,7 @@ def render_hero(stats: GitHubStats, state: ProfileState, theme: ThemeName) -> st
     busiest = max((activity.count for activity in stats.days), default=0)
     unit = _unit_per_dot(busiest, RING_MAX_DOTS, smallest=RING_MIN_UNIT)
     back, front = _render_ring(stats.days, unit, p)
-    profile_lines = (*SCHOOL_NAME_LINES, describe_status(state))
+    profile_lines = ((ROLE, p.ink), *((line, p.muted) for line in (*SCHOOL_NAME_LINES, describe_status(state))))
     metrics = summarize_year(stats)
     number_styles = (HERO_TOTAL, HERO_NUMBER, HERO_NUMBER, HERO_NUMBER)
     circle = f'cx="{PLANET_X}" cy="{PLANET_Y}"'
@@ -614,8 +629,8 @@ def render_hero(stats: GitHubStats, state: ProfileState, theme: ThemeName) -> st
             front,
             _text("HR0101", HERO_NAME, p.ink),
             *(
-                _text(line, replace(HERO_PROFILE, y=HERO_PROFILE.y + index * HERO_PROFILE_LINE_HEIGHT), p.muted)
-                for index, line in enumerate(profile_lines)
+                _text(line, replace(HERO_PROFILE, y=HERO_PROFILE.y + index * HERO_PROFILE_LINE_HEIGHT), color)
+                for index, (line, color) in enumerate(profile_lines)
             ),
             *(
                 _render_metric(metric, column, style, HERO_LABEL, p)
@@ -623,7 +638,7 @@ def render_hero(stats: GitHubStats, state: ProfileState, theme: ThemeName) -> st
             ),
         )
     )
-    title = f"HR0101, {describe_profile(state)}. {_describe_metrics(metrics)}"
+    title = f"HR0101, {ROLE}, {describe_profile(state)}. {_describe_metrics(metrics)}"
     return _svg(HERO_WIDTH, HERO_HEIGHT, title, body, _render_planet_defs(p))
 
 
@@ -743,7 +758,8 @@ def render_months(stats: GitHubStats, p: Palette) -> str:
 
 def render_commits(stats: GitHubStats, p: Palette) -> str:
     """コミットした時刻を，0時から23時までの点の柱で表す．"""
-    by_hour = Counter(moment.hour for moment in stats.commit_times)
+    commit_times = stats.commit_times + stats.outside_commit_times
+    by_hour = Counter(moment.hour for moment in commit_times)
     busiest = max(range(HOURS_PER_DAY), key=lambda hour: by_hour[hour])
     unit = _unit_per_dot(by_hour[busiest], HOUR_MAX_DOTS, smallest=1)
     dots = DotBatch()
@@ -763,11 +779,14 @@ def render_commits(stats: GitHubStats, p: Palette) -> str:
         _text(f"{hour}:00", replace(AXIS_LABEL, x=HOUR_LEFT - HOUR_DOT_RADIUS + hour * HOUR_PILLAR_STEP), p.muted)
         for hour in HOUR_LABELS
     )
-    recent = count_last_year((moment.date() for moment in stats.commit_times), last_day(stats))
-    metrics = (Metric(f"{len(stats.commit_times):,}", "Commits"), Metric(f"{recent:,}", "Past year"))
-    if stats.commit_times:
-        metrics += (Metric(f"{busiest}:00", "Peak hour", p.orange),)
-    return _render_tile(metrics, TOTAL_COLUMNS, dots.render() + axis, p)
+    metrics = (
+        Metric(f"{len(commit_times):,}", "Commits"),
+        Metric(f"{len(stats.commit_times):,}", "Own repos"),
+        Metric(f"{len(stats.outside_commit_times):,}", "Other repos"),
+    )
+    if commit_times:
+        metrics += (Metric(f"{busiest}:00", "Peak", p.orange),)
+    return _render_tile(metrics, COMMIT_COLUMNS, dots.render() + axis, p)
 
 
 def render_code_changes(stats: GitHubStats, p: Palette) -> str:
@@ -821,18 +840,21 @@ def _render_grid(colors: list[str]) -> str:
 
 
 def render_pull_requests(stats: GitHubStats, p: Palette) -> str:
-    """マージしたPRを点にして並べる．多すぎるときは1点に複数件をまとめる．"""
-    merged_dates = [pull_request.merged_on for pull_request in stats.pull_requests if pull_request.merged_on]
-    finished = sum(not pull_request.is_open for pull_request in stats.pull_requests)
-    unit = _unit_per_dot(len(merged_dates), GRID_MAX_DOTS, smallest=1)
-    count = math.ceil(len(merged_dates) / unit)
-    colors = [_spectrum(p, _quantize(i / max(count, 1), RING_COLOR_STEPS)) for i in range(count)]
+    """作成したPRを点にして並べ，マージ，オープン，クローズの順に色を分ける．"""
+    total = len(stats.pull_requests)
+    merged = sum(pull_request.merged_on is not None for pull_request in stats.pull_requests)
+    opened = sum(pull_request.is_open for pull_request in stats.pull_requests)
+    closed = total - merged - opened
+    unit = _unit_per_dot(total, GRID_MAX_DOTS, smallest=1)
+    groups = ((merged, p.violet), (opened, p.blue), (closed, p.dim))
+    colors = [color for count, color in groups for _ in range(math.ceil(count / unit))]
     metrics = (
-        Metric(f"{len(merged_dates):,}", "Merged PRs"),
-        Metric(f"{count_last_year(merged_dates, last_day(stats)):,}", "Past year"),
-        Metric(f"{len(merged_dates) / max(finished, 1) * 100:.1f}%", "Merge rate"),
+        Metric(f"{total:,}", "PRs"),
+        Metric(f"{merged:,}", "Merged", p.violet),
+        Metric(f"{opened:,}", "Open", p.blue),
+        Metric(f"{closed:,}", "Closed", p.dim),
     )
-    return _render_tile(metrics, TOTAL_COLUMNS, _render_grid(colors), p)
+    return _render_tile(metrics, BREAKDOWN_COLUMNS, _render_grid(colors), p)
 
 
 def render_issues(stats: GitHubStats, p: Palette) -> str:
@@ -840,37 +862,73 @@ def render_issues(stats: GitHubStats, p: Palette) -> str:
     unit = _unit_per_dot(stats.issues, GRID_MAX_DOTS, smallest=1)
     count = math.ceil(stats.issues / unit)
     closed = min(math.ceil(stats.closed_issues / unit), count)
-    colors = [p.violet] * closed + [p.dim] * (count - closed)
+    colors = [p.violet] * closed + [p.blue] * (count - closed)
     metrics = (
         Metric(f"{stats.issues:,}", "Issues"),
         Metric(f"{stats.closed_issues:,}", "Closed", p.violet),
-        Metric(f"{stats.issues - stats.closed_issues:,}", "Open", p.dim),
+        Metric(f"{stats.issues - stats.closed_issues:,}", "Open", p.blue),
     )
-    return _render_tile(metrics, TOTAL_COLUMNS, _render_grid(colors), p)
+    return _render_tile(metrics, BREAKDOWN_COLUMNS, _render_grid(colors), p)
 
 
 def render_repositories(stats: GitHubStats, p: Palette) -> str:
-    """公開リポジトリを作成順に並べ，言語の色で塗る．"""
+    """公開リポジトリを作成順に並べ，多い2つの言語とそれ以外に分ける．"""
     language_colors = _language_colors(stats, p)
     ordered = sorted(stats.repositories, key=lambda repository: repository.created_on)
-    colors = [language_colors.get(repository.language or "", p.dim) for repository in ordered]
-    created = count_last_year((repository.created_on for repository in ordered), last_day(stats))
+    by_language = Counter(repository.language for repository in ordered if repository.language in language_colors)
+    top = by_language.most_common(REPOSITORY_LANGUAGES)
+    shown = {name: language_colors[name] for name, _ in top}
+    colors = [shown.get(repository.language or "", p.dim) for repository in ordered]
     metrics = (
-        Metric(f"{len(ordered):,}", "Public repos"),
-        Metric(f"{created:,}", "Past year"),
-        Metric(f"{stats.releases:,}", "Releases"),
+        Metric(f"{len(ordered):,}", "Repos"),
+        *(Metric(f"{count:,}", name, shown[name]) for name, count in top),
+        Metric(f"{len(ordered) - sum(count for _, count in top):,}", "Other", p.dim),
     )
-    return _render_tile(metrics, TOTAL_COLUMNS, _render_grid(colors), p)
+    return _render_tile(metrics, BREAKDOWN_COLUMNS, _render_grid(colors), p)
+
+
+def render_releases(stats: GitHubStats, p: Palette) -> str:
+    """公開したリリースを，月ごとの点の柱で表す．"""
+    months = list_recent_months(last_day(stats))
+    by_month = Counter((release.published_on.year, release.published_on.month) for release in stats.releases)
+    unit = _unit_per_dot(max(by_month[month] for month in months), RELEASE_MAX_DOTS, smallest=1)
+    latest = max((release.published_on for release in stats.releases), default=None)
+    dots = DotBatch()
+    axis: list[str] = []
+    for index, month in enumerate(months):
+        left = RELEASE_LEFT + index * RELEASE_PILLAR_STEP
+        is_latest = latest is not None and month == (latest.year, latest.month)
+        _add_pillar(
+            dots,
+            math.ceil(by_month[month] / unit),
+            left=left,
+            start_y=RELEASE_BOTTOM,
+            columns=RELEASE_COLUMNS,
+            column_step=RELEASE_DOT_STEP,
+            row_step=-RELEASE_DOT_STEP,
+            radius=RELEASE_DOT_RADIUS,
+            color=p.orange if is_latest else p.blue,
+        )
+        if index % CODE_LABEL_EVERY == 0:
+            axis.append(_text(MONTH_NAMES[month[1] - 1], replace(AXIS_LABEL, x=left - RELEASE_DOT_RADIUS), p.muted))
+    metrics = (
+        Metric(f"{stats.release_count:,}", "Releases"),
+        Metric(f"{len({release.repository_id for release in stats.releases}):,}", "Repos"),
+    )
+    if latest:
+        metrics += (Metric(f"{MONTH_NAMES[latest.month - 1]} {latest.day}", "Latest", p.orange),)
+    return _render_tile(metrics, RELEASE_METRIC_COLUMNS, dots.render() + "".join(axis), p)
 
 
 TILE_RENDERERS: dict[str, Callable[[GitHubStats, Palette], str]] = {
-    "languages": render_languages,
     "weekdays": render_weekdays,
     "months": render_months,
     "commits": render_commits,
     "pull-requests": render_pull_requests,
-    "code-changes": render_code_changes,
     "issues": render_issues,
+    "code-changes": render_code_changes,
+    "releases": render_releases,
+    "languages": render_languages,
     "repositories": render_repositories,
 }
 
