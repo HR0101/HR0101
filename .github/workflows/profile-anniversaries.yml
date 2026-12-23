@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Update profile anniversaries and Bento SVGs
+      - name: Update age and academic year in README
         id: update
         env:
           UPDATE_MODE: ${{ inputs.update || 'both' }}
@@ -49,7 +49,7 @@ jobs:
           PR_TITLE: ${{ steps.update.outputs.pr_title }}
           SUMMARY_MARKDOWN: ${{ steps.update.outputs.summary_markdown }}
         run: |
-          if [ -z "$(git status --porcelain -- README.md assets/profile-card-light.svg assets/profile-card-dark.svg)" ]; then
+          if [ -z "$(git status --porcelain -- README.md)" ]; then
             echo "No profile changes are due."
             exit 0
           fi
@@ -58,25 +58,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git checkout -B "$PR_BRANCH"
-          git add README.md assets/profile-card-light.svg assets/profile-card-dark.svg
+          git add README.md
           git commit -m "$PR_TITLE"
           git push --force origin "HEAD:$PR_BRANCH"
-
-          commit_sha="$(git rev-parse HEAD)"
-          raw_base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${commit_sha}"
 
           pr_body="$(cat <<EOF
           ## 変更サマリー
 
           ${SUMMARY_MARKDOWN}
 
-          ## プレビュー
-
-          ### Light
-          ![Light Profile Card](${raw_base}/assets/profile-card-light.svg)
-
-          ### Dark
-          ![Dark Profile Card](${raw_base}/assets/profile-card-dark.svg)
+          マージすると，惑星の画像も新しい年齢と学年で描き直されます．
 
           ---
           内容を確認し、問題なければマージしてください。
