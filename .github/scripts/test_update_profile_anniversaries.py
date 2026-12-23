@@ -50,7 +50,14 @@ def _make_stats(
     repository_count: int = 64,
     releases: int = 51,
     today: date = SAMPLE_TODAY,
-    languages: tuple[tuple[str, float], ...] = (("Swift", 57.7), ("TypeScript", 14.6), ("Python", 14.3)),
+    languages: tuple[tuple[str, float], ...] = (
+        ("Swift", 57.67),
+        ("TypeScript", 14.54),
+        ("Python", 14.32),
+        ("JavaScript", 5.07),
+        ("CSS", 4.38),
+        ("C++", 4.02),
+    ),
 ):
     days = tuple(
         RENDERER.DayActivity(today - timedelta(days=offset), daily_count if offset % 3 else 0)
@@ -252,7 +259,9 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
     def test_titles_show_numbers(self) -> None:
         svgs = _render(_make_stats())
         self.assertIn("Contributions 1,701, Active days 243, Longest streak 2, Best day 7", svgs["planet-light.svg"])
-        self.assertIn("Swift 57.7%, TypeScript 14.6%, Python 14.3%", svgs["languages-light.svg"])
+        self.assertIn(
+            "Swift 57.7%, TypeScript 14.5%, Python 14.3%, JavaScript 5.1%, Other 8.4%", svgs["languages-light.svg"]
+        )
         self.assertIn("PRs 600, Merged 588, Open 6, Closed 6", svgs["pull-requests-light.svg"])
         self.assertIn("Additions 411,600, Deletions 82,320, Changed files 1,764", svgs["code-changes-light.svg"])
         self.assertIn("Commits 1,676, Own repos 1,600, Other repos 76, Peak 1:00", svgs["commits-light.svg"])
@@ -369,6 +378,30 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertEqual([share.name for share in shares], ["Swift", "Python", "C++"])
         self.assertAlmostEqual(sum(share.percentage for share in shares), 100.0)
         self.assertEqual(STATS_UPDATER.aggregate_languages({}), ())
+
+    def test_shown_languages_add_up_to_100(self) -> None:
+        palette = RENDERER.PALETTES["light"]
+        for languages in (
+            (("Swift", 100.0),),
+            (("Swift", 40.0), ("Python", 30.0), ("CSS", 20.0), ("C", 10.0)),
+            (("Swift", 33.34), ("Python", 22.22), ("CSS", 22.22), ("C", 11.11), ("C++", 11.11)),
+        ):
+            with self.subTest(languages=languages):
+                metrics = RENDERER.summarize_languages(_make_stats(languages=languages), palette)
+                self.assertAlmostEqual(sum(float(metric.number.rstrip("%")) for metric in metrics), 100.0)
+                self.assertEqual(metrics[-1].label == "Other", len(languages) > RENDERER.TOP_LANGUAGES)
+
+    def test_language_columns_never_overlap(self) -> None:
+        for names in (("Swift",), ("Swift", "TypeScript", "Python", "JavaScript", "Other"), ("Jupyter Notebook",) * 5):
+            with self.subTest(names=names):
+                columns = RENDERER._spread_columns(tuple(RENDERER.Metric("57.7%", name) for name in names))
+                self.assertLessEqual(columns[-1][0], RENDERER.HERO_WIDTH)
+                for (left, width), (next_left, _) in zip(columns, columns[1:]):
+                    self.assertLess(left + width, next_left)
+
+    def test_half_width_images_come_in_pairs(self) -> None:
+        readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(readme.count('width="416"') % 2, 0)
 
     def test_missing_state_marker_is_reported(self) -> None:
         with self.assertRaises(ValueError):

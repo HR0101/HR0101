@@ -67,15 +67,18 @@ TILE_FIELD_TOP = 12.0
 TILE_MAX_STEP = 26.0
 GRID_DOT_RATIO = 0.35
 
-TOP_LANGUAGES = 3
+TOP_LANGUAGES = 4
 REPOSITORY_LANGUAGES = 2
-LANGUAGE_DOTS = 100
+# 言語は全幅の帯にし，1点を0.5%とする
+LANGUAGES_HEIGHT = 256
+LANGUAGE_DOTS = 200
 LANGUAGE_ROWS = 5
 LANGUAGE_LEFT = 8.0
 LANGUAGE_TOP = 24.0
-LANGUAGE_COLUMN_STEP = 20.6
+LANGUAGE_COLUMN_STEP = 21.2
 LANGUAGE_ROW_STEP = 24.0
 LANGUAGE_DOT_RADIUS = 7.4
+LANGUAGE_MIN_GAP = 16.0
 
 WEEKDAY_COLUMNS = 5
 WEEKDAY_MAX_DOTS = 65
@@ -174,6 +177,8 @@ HERO_NUMBER = TextStyle("black", 64, 0, 524)
 HERO_LABEL = TextStyle("medium", 30, 0, 578)
 TILE_NUMBER = TextStyle("black", 46, 0, 188)
 TILE_LABEL = TextStyle("medium", 20, 0, 220)
+LANGUAGE_NUMBER = TextStyle("black", 58, 0, 198)
+LANGUAGE_LABEL = TextStyle("medium", 32, 0, 240)
 WEEKDAY_NUMBER = TextStyle("black", 25, 0, 188)
 WEEKDAY_LABEL = TextStyle("bold", 20, 0, 220)
 MONTH_NUMBER = TextStyle("black", 25, 0, 78)
@@ -645,36 +650,78 @@ def render_hero(stats: GitHubStats, state: ProfileState, theme: ThemeName) -> st
 # ---- 下に並ぶ画像 ----
 
 
+def _render_metrics(
+    metrics: tuple[Metric, ...],
+    columns: tuple[tuple[float, float], ...],
+    number_style: TextStyle,
+    label_style: TextStyle,
+    p: Palette,
+) -> str:
+    """数字を横に並べる．数字の大きさは，1枚の中で最も小さいものにそろえる．"""
+    size = min(
+        _shrink_to_fit(metric.number, number_style, max_width).size
+        for metric, (_, max_width) in zip(metrics, columns)
+    )
+    return "".join(
+        _render_metric(metric, column, replace(number_style, size=size), label_style, p)
+        for metric, column in zip(metrics, columns)
+    )
+
+
 def _render_tile(
     metrics: tuple[Metric, ...],
     columns: tuple[tuple[float, float], ...],
     field: str,
     p: Palette,
 ) -> str:
-    """点の図の下に数字を並べる．数字の大きさは，1枚の中で最も小さいものにそろえる．"""
-    size = min(
-        _shrink_to_fit(metric.number, TILE_NUMBER, max_width).size
-        for metric, (_, max_width) in zip(metrics, columns)
-    )
-    number_style = replace(TILE_NUMBER, size=size)
-    numbers = "".join(
-        _render_metric(metric, column, number_style, TILE_LABEL, p)
-        for metric, column in zip(metrics, columns)
-    )
+    """点の図の下に数字を並べる．"""
+    numbers = _render_metrics(metrics, columns, TILE_NUMBER, TILE_LABEL, p)
     return _svg(TILE_WIDTH, TILE_HEIGHT, _describe_metrics(metrics), field + numbers)
 
 
 def _language_colors(stats: GitHubStats, p: Palette) -> dict[str, str]:
-    """割合の多い順に，青，紫，橙を割り当てる．"""
+    """割合の多い順に，青，紫，橙，紫と橙の中間を割り当てる．"""
     names = (share.name for share in stats.languages[:TOP_LANGUAGES])
-    return dict(zip(names, (p.blue, p.violet, p.orange)))
+    return dict(zip(names, (p.blue, p.violet, p.orange, _spectrum(p, 0.75))))
+
+
+def _spread_columns(metrics: tuple[Metric, ...]) -> tuple[tuple[float, float], ...]:
+    """言語の列を，間隔がそろうように全幅へ広げる．名前が長くて入らないときは等分する．"""
+    widths = [
+        max(
+            _text_width(LANGUAGE_NUMBER.font, metric.number, LANGUAGE_NUMBER.size),
+            _text_width(LANGUAGE_LABEL.font, metric.label, LANGUAGE_LABEL.size) + LABEL_DOT_SPACE,
+        )
+        for metric in metrics
+    ]
+    gap = (HERO_WIDTH - sum(widths)) / max(len(widths) - 1, 1)
+    if gap < LANGUAGE_MIN_GAP:
+        pitch = (HERO_WIDTH + LANGUAGE_MIN_GAP) / len(widths)
+        return tuple((index * pitch, pitch - LANGUAGE_MIN_GAP) for index in range(len(widths)))
+    # 計算の誤差で文字が縮まないよう，幅は間隔の半分だけ広く取る
+    return tuple((sum(widths[:index]) + index * gap, width + gap / 2) for index, width in enumerate(widths))
+
+
+def summarize_languages(stats: GitHubStats, p: Palette) -> tuple[Metric, ...]:
+    """上位の言語と「Other」の割合を，足すと100%になるように返す．"""
+    colors = _language_colors(stats, p)
+    top = [(share.name, round(share.percentage, 1)) for share in stats.languages[:TOP_LANGUAGES]]
+    if not top:
+        return (Metric("0", "Languages"),)
+    metrics = tuple(Metric(f"{percentage:.1f}%", name, colors[name]) for name, percentage in top)
+    if len(stats.languages) <= TOP_LANGUAGES:
+        return metrics
+    return (*metrics, Metric(f"{100 - sum(percentage for _, percentage in top):.1f}%", "Other", p.dim))
 
 
 def render_languages(stats: GitHubStats, p: Palette) -> str:
-    """100個の点で言語の割合を表す．"""
-    top = stats.languages[:TOP_LANGUAGES]
+    """全幅に並べた点の色で，言語の割合を表す．"""
     colors = _language_colors(stats, p)
-    cells = [colors[share.name] for share in top for _ in range(round(share.percentage))]
+    cells = [
+        colors[share.name]
+        for share in stats.languages[:TOP_LANGUAGES]
+        for _ in range(round(share.percentage / 100 * LANGUAGE_DOTS))
+    ]
     cells = (cells + [p.dim] * LANGUAGE_DOTS)[:LANGUAGE_DOTS]
     dots = DotBatch()
     for index, color in enumerate(cells):
@@ -685,10 +732,9 @@ def render_languages(stats: GitHubStats, p: Palette) -> str:
             LANGUAGE_DOT_RADIUS,
             color,
         )
-    metrics = tuple(
-        Metric(f"{share.percentage:.1f}%", share.name, colors[share.name]) for share in top
-    ) or (Metric("0", "Languages"),)
-    return _render_tile(metrics, EVEN_COLUMNS, dots.render(), p)
+    metrics = summarize_languages(stats, p)
+    numbers = _render_metrics(metrics, _spread_columns(metrics), LANGUAGE_NUMBER, LANGUAGE_LABEL, p)
+    return _svg(HERO_WIDTH, LANGUAGES_HEIGHT, _describe_metrics(metrics), dots.render() + numbers)
 
 
 def render_weekdays(stats: GitHubStats, p: Palette) -> str:
