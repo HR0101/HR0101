@@ -12,7 +12,10 @@
 <a href="https://github.com/search?q=author%3AHR0101+is%3Aissue+is%3Apublic&amp;type=issues"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/issues-dark.svg" /><img align="top" src="assets/issues-light.svg" alt="Number of issues opened and closed" width="416" /></picture></a>
 <a href="https://github.com/HR0101?tab=repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/releases-dark.svg" /><img align="top" src="assets/releases-light.svg" alt="Releases by month" width="416" /></picture></a>
 <a href="https://github.com/HR0101?tab=repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/repositories-dark.svg" /><img align="top" src="assets/repositories-light.svg" alt="Public repositories by main language" width="416" /></picture></a>
-<a href="https://github.com/HR0101?tab=repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/languages-dark.svg" /><img align="top" src="assets/languages-light.svg" alt="Language share across public repositories" width="416" /></picture></a>
+</p>
+
+<p>
+<a href="https://github.com/HR0101?tab=repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/languages-dark.svg" /><img align="top" src="assets/languages-light.svg" alt="Language share across public repositories" width="846" /></picture></a>
 </p>
 
 [hr0101.dev](https://hr0101.dev/)
