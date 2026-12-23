@@ -1,10 +1,17 @@
-name: Update GitHub Stats Card
+name: Update GitHub Stats Cards
 
 on:
   schedule:
     - cron: "23 3 * * *"
       timezone: "Asia/Tokyo"
   workflow_dispatch:
+  # 年齢や学年のPRをマージしたときと，描画を変えたときに画像を描き直す
+  push:
+    branches:
+      - main
+    paths:
+      - README.md
+      - ".github/scripts/**"
 
 permissions:
   contents: write
@@ -25,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Fetch GitHub stats and render Bento SVGs
+      - name: Fetch GitHub stats and render planet SVGs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: ${{ github.repository_owner }}
@@ -33,7 +40,7 @@ jobs:
 
       - name: Commit and push updated stats SVGs
         run: |
-          if [ -z "$(git status --porcelain -- assets/stats-card-light.svg assets/stats-card-dark.svg)" ]; then
+          if [ -z "$(git status --porcelain -- assets)" ]; then
             echo "No stats SVG changes detected."
             exit 0
           fi
@@ -41,8 +48,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add assets/stats-card-light.svg assets/stats-card-dark.svg
-          git commit -m "chore: update GitHub stats Bento SVG"
+          git add assets
+          git commit -m "chore: update GitHub stats SVGs"
 
           git fetch origin main
           git rebase origin/main

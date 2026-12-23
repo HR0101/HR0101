@@ -1,13 +1,16 @@
-"""Unit tests for profile anniversaries, Bento SVG renderers, and stats aggregation."""
+"""年齢と学年の更新，惑星のSVG，統計の集計を確かめるテスト．"""
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta
 import importlib.util
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
 import xml.etree.ElementTree as ET
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -22,23 +25,64 @@ def _load_module(name: str, path: Path):
     return module
 
 
-PROFILE_RENDERER = _load_module("render_profile_card", SCRIPT_DIR / "render_profile_card.py")
-STATS_RENDERER = _load_module("render_stats_card", SCRIPT_DIR / "render_stats_card.py")
+RENDERER = _load_module("render_planet_cards", SCRIPT_DIR / "render_planet_cards.py")
 UPDATER = _load_module(
     "update_profile_anniversaries", SCRIPT_DIR / "update-profile-anniversaries.py"
 )
 STATS_UPDATER = _load_module("update_github_stats", SCRIPT_DIR / "update-github-stats.py")
 
 BASE_README = """<p>
-  <a href="https://hr0101.dev/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/profile-card-dark.svg" />
-      <img src="assets/profile-card-light.svg" alt="HR0101 — Chiba Institute of Technology — B3 (20yo)" width="840" />
-    </picture>
-  </a>
+<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101，千葉工業大学の3年，20歳．この1年のGitHubの活動" width="846" /></picture></a>
 </p>
 <!-- profile-anniversaries: age=20; school=3; school-year=2026 -->
 """
+
+SAMPLE_TODAY = date(2026, 12, 24)
+
+
+def _make_stats(
+    *,
+    daily_count: int = 7,
+    commits: int = 1600,
+    pull_requests: int = 600,
+    issues: int = 310,
+    repository_count: int = 64,
+    languages: tuple[tuple[str, float], ...] = (("Swift", 57.7), ("TypeScript", 14.6), ("Python", 14.3)),
+):
+    days = tuple(
+        RENDERER.DayActivity(SAMPLE_TODAY - timedelta(days=offset), daily_count if offset % 3 else 0)
+        for offset in range(364, -1, -1)
+    )
+    return RENDERER.GitHubStats(
+        contributions=sum(activity.count for activity in days),
+        days=days,
+        commit_times=tuple(
+            datetime(2026, 12, 24, 1 if index % 2 else index % 24) - timedelta(days=index % 500)
+            for index in range(commits)
+        ),
+        pull_requests=tuple(
+            RENDERER.PullRequest(
+                is_open=False,
+                merged_on=SAMPLE_TODAY - timedelta(days=index % 500) if index % 50 else None,
+                additions=daily_count * 100,
+                deletions=daily_count * 20,
+                changed_files=3,
+            )
+            for index in range(pull_requests)
+        ),
+        issues=issues,
+        closed_issues=issues // 2,
+        releases=51,
+        languages=tuple(RENDERER.LanguageShare(name, share) for name, share in languages),
+        repositories=tuple(
+            RENDERER.Repository(SAMPLE_TODAY - timedelta(days=index * 10), "Swift" if index % 2 else None)
+            for index in range(repository_count)
+        ),
+    )
+
+
+def _render(stats, age: int = 20, school: str = "3") -> dict[str, str]:
+    return dict(RENDERER.render_all(stats, RENDERER.ProfileState(age=age, school=school)))
 
 
 class UpdateProfileAnniversariesTests(unittest.TestCase):
@@ -59,9 +103,9 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         )
         self.assertTrue(first.age_changed)
         self.assertFalse(first.school_changed)
-        self.assertEqual(first.pr_title(), "chore: update profile card (20yo → 21yo)")
+        self.assertEqual(first.pr_title(), "chore: update profile (20yo → 21yo)")
         self.assertIn(
-            'alt="HR0101 — Chiba Institute of Technology — B3 (21yo)"',
+            'alt="HR0101，千葉工業大学の3年，21歳．',
             first.content,
         )
         self.assertIn(
@@ -89,9 +133,9 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             mode="both",
         )
         self.assertTrue(april_updated.school_changed)
-        self.assertEqual(april_updated.pr_title(), "chore: update profile card (B3 → B4)")
+        self.assertEqual(april_updated.pr_title(), "chore: update profile (B3 → B4)")
         self.assertIn(
-            'alt="HR0101 — Chiba Institute of Technology — B4 (21yo)"',
+            'alt="HR0101，千葉工業大学の4年，21歳．',
             april_updated.content,
         )
         self.assertIn(
@@ -100,7 +144,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         )
 
     def test_graduation_after_b4_switches_to_graduated(self) -> None:
-        b4_readme = BASE_README.replace("B3 (20yo)", "B4 (22yo)").replace(
+        b4_readme = BASE_README.replace("3年，20歳", "4年，22歳").replace(
             "age=20; school=3; school-year=2026",
             "age=22; school=4; school-year=2027",
         )
@@ -110,9 +154,9 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             mode="both",
         )
         self.assertEqual(graduated.next_school, "graduated")
-        self.assertEqual(graduated.pr_title(), "chore: update profile card (B4 → Graduated)")
+        self.assertEqual(graduated.pr_title(), "chore: update profile (B4 → Graduated)")
         self.assertIn(
-            'alt="HR0101 — Chiba Institute of Technology (22yo)"',
+            'alt="HR0101，千葉工業大学を卒業，22歳．',
             graduated.content,
         )
         self.assertIn(
@@ -126,12 +170,12 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             mode="both",
         )
         self.assertIn(
-            'alt="HR0101 — Chiba Institute of Technology (23yo)"',
+            'alt="HR0101，千葉工業大学を卒業，23歳．',
             next_bday.content,
         )
 
     def test_mismatch_between_visible_and_state_raises(self) -> None:
-        broken = BASE_README.replace("(20yo)", "(21yo)")
+        broken = BASE_README.replace("20歳", "21歳")
         with self.assertRaises(SystemExit):
             UPDATER.update_readme_content(broken, today=date(2027, 1, 1))
 
@@ -141,7 +185,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             today=date(2027, 4, 1),
             mode="age",
         )
-        self.assertIn("B3 (21yo)", age_only.content)
+        self.assertIn("3年，21歳", age_only.content)
         self.assertIn("age=21; school=3; school-year=2026", age_only.content)
 
         school_only = UPDATER.update_readme_content(
@@ -149,91 +193,146 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             today=date(2027, 4, 1),
             mode="school",
         )
-        self.assertIn("B4 (20yo)", school_only.content)
+        self.assertIn("4年，20歳", school_only.content)
         self.assertIn("age=20; school=4; school-year=2027", school_only.content)
 
-    def test_profile_svg_uses_hr0101_only_and_follows_unslop_rules(self) -> None:
-        for theme in ("light", "dark"):
-            student_svg = PROFILE_RENDERER.render_profile_card(20, "3", theme)
-            root = ET.fromstring(student_svg)
-            self.assertTrue(root.tag.endswith("svg"))
-            self.assertIn("HR0101", student_svg)
-            self.assertNotIn("Ryuto", student_svg)
-            self.assertIn("Stack", student_svg)
-            self.assertIn("GitHub Actions", student_svg)
-            self.assertIn("Academic year", student_svg)
-            self.assertNotIn("feGaussianBlur", student_svg)
-            self.assertNotIn("@keyframes", student_svg)
-            self.assertNotIn('font-weight="800"', student_svg)
+    def test_repository_readme_matches_patterns(self) -> None:
+        readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
+        state = RENDERER.read_profile_state(readme)
+        result = UPDATER.update_readme_content(readme, today=date(2027, 1, 1), mode="age")
+        self.assertGreaterEqual(result.next_age, 21)
+        self.assertIn(RENDERER.describe_profile(state), readme)
 
-            grad_svg = PROFILE_RENDERER.render_profile_card(22, "graduated", theme)
-            grad_root = ET.fromstring(grad_svg)
-            self.assertTrue(grad_root.tag.endswith("svg"))
-            self.assertNotIn("Academic year", grad_svg)
-            self.assertNotIn("Ryuto", grad_svg)
-            self.assertIn("Stack", grad_svg)
-            self.assertIn("22", grad_svg)
+    def test_all_svgs_are_valid_and_keep_profile_rules(self) -> None:
+        for name, svg in _render(_make_stats()).items():
+            with self.subTest(name=name):
+                self.assertTrue(ET.fromstring(svg).tag.endswith("svg"))
+                self.assertNotIn("Ryuto", svg)
+                self.assertNotIn("2006", svg)
+                self.assertNotIn("feGaussianBlur", svg)
+                self.assertNotIn("@keyframes", svg)
+                self.assertNotIn("<text", svg)
 
-    def test_stats_svg_and_language_aggregation(self) -> None:
-        shares = STATS_UPDATER.aggregate_languages(
-            {
-                "Swift": 557,
-                "TypeScript": 154,
-                "Python": 148,
-                "JavaScript": 52,
-                "CSS": 46,
-                "C++": 25,
-                "HTML": 18,
-            },
-            {"Swift": "#F05138", "TypeScript": "#3178c6", "Python": "#3572A5"},
-            top_n=5,
+    def test_every_reference_in_svg_is_defined(self) -> None:
+        for name, svg in _render(_make_stats()).items():
+            with self.subTest(name=name):
+                used = set(re.findall(r"url\(#(\w+)\)", svg))
+                defined = set(re.findall(r'id="(\w+)"', svg))
+                self.assertEqual(used, defined)
+
+    def test_readme_images_are_the_rendered_files(self) -> None:
+        readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
+        referenced = set(re.findall(r"assets/([\w-]+\.svg)", readme))
+        self.assertEqual(referenced, set(_render(_make_stats())))
+
+    def test_hero_title_follows_profile_state(self) -> None:
+        stats = _make_stats()
+        self.assertIn("千葉工業大学の3年，20歳", _render(stats)["planet-light.svg"])
+        graduated = _render(stats, 22, "graduated")["planet-light.svg"]
+        self.assertIn("千葉工業大学を卒業，22歳", graduated)
+
+    def test_titles_show_numbers(self) -> None:
+        svgs = _render(_make_stats())
+        self.assertIn("コントリビューション 1,701，活動日 243，最長連続日 2，1日の最多 7", svgs["planet-light.svg"])
+        self.assertIn("Swift 57.7%，TypeScript 14.6%，Python 14.3%", svgs["languages-light.svg"])
+        self.assertIn("マージしたPR 588，この1年 455，マージ率 98.0%", svgs["pull-requests-light.svg"])
+        self.assertIn("追加行 411,600，削除行 82,320，変更ファイル 1,764", svgs["code-changes-light.svg"])
+        self.assertIn("最多の時刻 1:00", svgs["commits-light.svg"])
+        self.assertIn("Issue 310，クローズ 155，オープン 155", svgs["issues-light.svg"])
+        self.assertIn("公開リポジトリ 64，この1年 37，リリース 51", svgs["repositories-light.svg"])
+
+    def test_months_end_with_current_month_and_cover_a_year(self) -> None:
+        months = RENDERER.list_recent_months(date(2027, 2, 3))
+        self.assertEqual((months[0], months[-1], len(months)), ((2026, 3), (2027, 2), 12))
+        self.assertEqual(RENDERER.list_recent_months(date(2026, 12, 24))[0], (2026, 1))
+
+    def test_only_public_pull_requests_are_counted(self) -> None:
+        node = {"state": "MERGED", "mergedAt": "2026-12-23T16:00:00Z", "additions": 5, "deletions": 2, "changedFiles": 1}
+        parsed = STATS_UPDATER.parse_pull_requests(
+            [{**node, "repository": {"isPrivate": private}} for private in (False, True)]
         )
-        self.assertEqual(len(shares), 6)
-        self.assertEqual(shares[0].name, "Swift")
-        self.assertEqual(shares[-1].name, "Other")
-        self.assertAlmostEqual(sum(s.percentage for s in shares), 100.0, places=1)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0].merged_on, date(2026, 12, 24))
 
-        stats = STATS_RENDERER.GitHubStats(
-            username="HR0101",
-            contributions_last_year=2515,
-            merged_prs=538,
-            public_repos=64,
-            weekly_contributions=(34, 56, 5, 16, 5, 118, 78, 85, 87, 78, 57, 203, 60, 50, 451, 195),
-            languages=shares,
+    def test_commit_times_follow_every_page(self) -> None:
+        def history(day: str, cursor: str | None) -> dict:
+            page = {"hasNextPage": cursor is not None, "endCursor": cursor}
+            return {"target": {"history": {"pageInfo": page, "nodes": [{"authoredDate": f"{day}T16:30:00Z"}]}}}
+
+        repository = {"id": "R1", "defaultBranchRef": history("2026-12-01", "next")}
+        second_page = {"node": {"defaultBranchRef": history("2026-12-02", None)}}
+        with mock.patch.object(STATS_UPDATER, "_graphql_request", return_value=second_page) as request:
+            times = STATS_UPDATER.fetch_commit_times(repository, "U1", "token")
+        request.assert_called_once()
+        self.assertEqual([(moment.day, moment.hour) for moment in times], [(2, 1), (3, 1)])
+        self.assertEqual(STATS_UPDATER.fetch_commit_times({"id": "R2", "defaultBranchRef": None}, "U1", "token"), [])
+
+    def test_temporary_server_errors_are_retried(self) -> None:
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b'{"data": {}}'
+        failure = urllib.error.HTTPError("https://example.com", 502, "Bad Gateway", {}, None)
+        with (
+            mock.patch.object(STATS_UPDATER.urllib.request, "urlopen", side_effect=[failure, response]) as urlopen,
+            mock.patch.object(STATS_UPDATER.time, "sleep"),
+        ):
+            self.assertEqual(STATS_UPDATER._graphql_request("query", {}, "token"), {})
+        self.assertEqual(urlopen.call_count, 2)
+
+    def test_long_numbers_shrink_to_fit(self) -> None:
+        style = RENDERER._shrink_to_fit("1,234,567", RENDERER.HERO_TOTAL, 350)
+        self.assertLess(style.size, RENDERER.HERO_TOTAL.size)
+        self.assertLessEqual(RENDERER._text_width(style.font, "1,234,567", style.size), 350.01)
+        self.assertEqual(RENDERER._shrink_to_fit("12", RENDERER.HERO_TOTAL, 350), RENDERER.HERO_TOTAL)
+
+    def test_dots_stay_inside_images_when_counts_grow(self) -> None:
+        busy = _make_stats(
+            daily_count=900, commits=30000, pull_requests=5432, issues=54321, repository_count=700
         )
-        for theme in ("light", "dark"):
-            svg = STATS_RENDERER.render_stats_card(stats, theme)
-            root = ET.fromstring(svg)
-            self.assertTrue(root.tag.endswith("svg"))
-            self.assertIn("2,515", svg)
-            self.assertIn("538", svg)
-            self.assertIn("merged PRs", svg)
-            self.assertIn("64 public repos", svg)
-            self.assertIn("Languages", svg)
-            self.assertIn("Activity", svg)
-            self.assertIn("1 bar = 1 week", svg)
-            self.assertIn("1 tile = 5%", svg)
-            self.assertIn("Swift", svg)
-            self.assertNotIn("@keyframes", svg)
+        for name, svg in _render(busy).items():
+            _, _, width, height = map(float, re.search(r'viewBox="([^"]+)"', svg)[1].split())
+            with self.subTest(name=name):
+                for x, y in re.findall(r"M(-?[\d.]+) (-?[\d.]+)h\.01", svg):
+                    self.assertTrue(0 <= float(x) <= width and 0 <= float(y) <= height, (x, y))
 
-    def test_github_output_writer_and_card_generation(self) -> None:
+    def test_empty_account_still_renders(self) -> None:
+        empty = _make_stats(
+            daily_count=0, commits=0, pull_requests=0, issues=0, repository_count=0, languages=()
+        )
+        for svg in _render(empty).values():
+            ET.fromstring(svg)
+
+    def test_unknown_character_is_reported(self) -> None:
+        with self.assertRaisesRegex(ValueError, "鬱"):
+            RENDERER._text("鬱", RENDERER.TILE_LABEL, "#000000")
+
+    def test_language_aggregation_is_ranked_and_sums_to_100(self) -> None:
+        shares = STATS_UPDATER.aggregate_languages({"Python": 148, "Swift": 557, "CSS": 0, "C++": 25})
+        self.assertEqual([share.name for share in shares], ["Swift", "Python", "C++"])
+        self.assertAlmostEqual(sum(share.percentage for share in shares), 100.0)
+        self.assertEqual(STATS_UPDATER.aggregate_languages({}), ())
+
+    def test_missing_state_marker_is_reported(self) -> None:
+        with self.assertRaises(ValueError):
+            RENDERER.read_profile_state("目印のないREADME")
+
+    def test_github_output_writer_and_file_generation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            light_path, dark_path = PROFILE_RENDERER.write_profile_cards(21, "4", tmp_dir)
-            self.assertTrue(light_path.exists())
-            self.assertTrue(dark_path.exists())
-            self.assertIn("4 of 4", light_path.read_text(encoding="utf-8"))
+            state = RENDERER.ProfileState(age=21, school="4")
+            paths = RENDERER.write_planet_cards(_make_stats(), state, tmp_dir)
+            self.assertEqual(len(paths), 18)
+            self.assertTrue(all(path.exists() for path in paths))
 
             output_file = tmp_dir / "github_output.txt"
             UPDATER._write_github_output(
                 output_file,
                 changed=True,
-                pr_title="chore: update profile card (B3 → B4)",
+                pr_title="chore: update profile (B3 → B4)",
                 summary_markdown="- **Academic Year**: `B3` → `B4`",
             )
             text = output_file.read_text(encoding="utf-8")
             self.assertIn("changed=true", text)
-            self.assertIn("pr_title=chore: update profile card (B3 → B4)", text)
+            self.assertIn("pr_title=chore: update profile (B3 → B4)", text)
 
 
 if __name__ == "__main__":

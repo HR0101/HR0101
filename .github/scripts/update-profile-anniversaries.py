@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Auto-update age, university grade, README metadata, and Bento SVG cards."""
+"""READMEに書かれた年齢と学年を，誕生日と4月1日に合わせて更新する．
+
+画像は update-github-stats.py が，READMEの値を読んで描き直す．
+"""
 
 from __future__ import annotations
 
@@ -16,23 +19,16 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from render_profile_card import render_profile_card, write_profile_cards
+from render_planet_cards import GRADUATED, STATE_PATTERN, ProfileState, describe_profile
 
 BIRTH_DATE = date(2006, 1, 1)
 TIMEZONE = ZoneInfo("Asia/Tokyo")
 
+# 主役の画像の代替テキストに入れた，所属と年齢の部分
 ALT_PATTERN = re.compile(
-    r'(?P<before>alt="HR0101 — Chiba Institute of Technology)'
-    r"(?: — B(?P<school>\d+))?"
-    r' \((?P<age>\d+)yo\)(?P<after>")'
-)
-
-STATE_PATTERN = re.compile(
-    r"^<!-- profile-anniversaries: "
-    r"age=(?P<age>\d+); "
-    r"school=(?P<school>\d+|graduated); "
-    r"school-year=(?P<school_year>\d{4}) -->$",
-    re.MULTILINE,
+    r'(?P<before>alt="HR0101，)'
+    r"千葉工業大学(?:の(?P<school>\d+)年|を卒業)，(?P<age>\d+)歳"
+    r"(?P<after>．)"
 )
 
 
@@ -63,27 +59,27 @@ class UpdateResult:
         if self.age_changed:
             tokens.append(f"{self.prev_age}yo → {self.next_age}yo")
         if self.school_changed:
-            prev_label = "Graduated" if self.prev_school == "graduated" else f"B{self.prev_school}"
-            next_label = "Graduated" if self.next_school == "graduated" else f"B{self.next_school}"
+            prev_label = "Graduated" if self.prev_school == GRADUATED else f"B{self.prev_school}"
+            next_label = "Graduated" if self.next_school == GRADUATED else f"B{self.next_school}"
             tokens.append(f"{prev_label} → {next_label}")
         if not tokens:
-            return "chore: refresh profile card"
-        return f"chore: update profile card ({', '.join(tokens)})"
+            return "chore: refresh profile"
+        return f"chore: update profile ({', '.join(tokens)})"
 
     def summary_markdown(self) -> str:
         lines: list[str] = []
         if self.age_changed:
             lines.append(f"- **Age**: `{self.prev_age}yo` → `{self.next_age}yo`")
         if self.school_changed:
-            prev_label = "Graduated" if self.prev_school == "graduated" else f"B{self.prev_school}"
-            if self.next_school == "graduated":
+            prev_label = "Graduated" if self.prev_school == GRADUATED else f"B{self.prev_school}"
+            if self.next_school == GRADUATED:
                 lines.append(
-                    f"- **Academic Year**: `{prev_label}` → **Graduated**（学年タイル非表示の社会人向け Bento レイアウトへ自動切替）"
+                    f"- **Academic Year**: `{prev_label}` → **Graduated**（表示は「千葉工業大学を卒業」に変わります）"
                 )
             else:
                 lines.append(f"- **Academic Year**: `{prev_label}` → `B{self.next_school}`")
         if not lines:
-            lines.append("- **Assets**: Bento SVG カードを再生成しました")
+            lines.append("- 年齢と学年に変更はありません")
         return "\n".join(lines)
 
 
@@ -106,14 +102,14 @@ def update_readme_content(
 
     alt_match = ALT_PATTERN.search(content)
     if not alt_match:
-        raise SystemExit("Could not find profile card alt text in README.md")
+        raise SystemExit("Could not find profile alt text in README.md")
 
     state_match = STATE_PATTERN.search(content)
     if not state_match:
         raise SystemExit("Could not find profile-anniversaries state marker in README.md")
 
     visible_age = int(alt_match.group("age"))
-    visible_school = alt_match.group("school") or "graduated"
+    visible_school = alt_match.group("school") or GRADUATED
 
     state_age = int(state_match.group("age"))
     state_school = state_match.group("school")
@@ -134,21 +130,17 @@ def update_readme_content(
     next_school_year = school_year
     if (
         mode in {"both", "school"}
-        and state_school != "graduated"
+        and state_school != GRADUATED
         and today >= date(today.year, 4, 1)
     ):
         school_delta = max(0, today.year - school_year)
         if school_delta > 0:
             next_school_num = int(state_school) + school_delta
             next_school_year = school_year + school_delta
-            next_school = "graduated" if next_school_num > 4 else str(next_school_num)
+            next_school = GRADUATED if next_school_num > 4 else str(next_school_num)
 
-    if next_school == "graduated":
-        next_alt = f"{alt_match.group('before')} ({next_age}yo){alt_match.group('after')}"
-    else:
-        next_alt = (
-            f"{alt_match.group('before')} — B{next_school} ({next_age}yo){alt_match.group('after')}"
-        )
+    next_profile = describe_profile(ProfileState(age=next_age, school=next_school))
+    next_alt = f"{alt_match.group('before')}{next_profile}{alt_match.group('after')}"
 
     next_state = (
         "<!-- profile-anniversaries: "
@@ -188,7 +180,6 @@ def _write_github_output(
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--readme", type=Path, default=Path("README.md"))
-    parser.add_argument("--assets-dir", type=Path, default=Path("assets"))
     parser.add_argument(
         "--mode",
         choices=("both", "age", "school"),
@@ -216,29 +207,14 @@ def main() -> int:
     original = args.readme.read_text(encoding="utf-8")
     result = update_readme_content(original, today=today, mode=args.mode)
 
-    light_expected = render_profile_card(result.next_age, result.next_school, "light")
-    dark_expected = render_profile_card(result.next_age, result.next_school, "dark")
-
-    light_path = args.assets_dir / "profile-card-light.svg"
-    dark_path = args.assets_dir / "profile-card-dark.svg"
-    light_existing = light_path.read_text(encoding="utf-8") if light_path.exists() else ""
-    dark_existing = dark_path.read_text(encoding="utf-8") if dark_path.exists() else ""
-
-    files_changed = (
-        result.content != original
-        or light_existing != light_expected
-        or dark_existing != dark_expected
-    )
-
-    if files_changed and not args.dry_run:
-        if result.content != original:
-            args.readme.write_text(result.content, encoding="utf-8")
-        write_profile_cards(result.next_age, result.next_school, args.assets_dir)
+    changed = result.content != original
+    if changed and not args.dry_run:
+        args.readme.write_text(result.content, encoding="utf-8")
 
     if args.github_output:
         _write_github_output(
             args.github_output,
-            changed=files_changed,
+            changed=changed,
             pr_title=result.pr_title(),
             summary_markdown=result.summary_markdown(),
         )
