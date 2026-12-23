@@ -19,16 +19,16 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from render_planet_cards import GRADUATED, STATE_PATTERN, ProfileState, describe_profile
+from render_planet_cards import GRADUATED, SCHOOL_NAME, STATE_PATTERN, ProfileState, describe_profile
 
 BIRTH_DATE = date(2006, 1, 1)
 TIMEZONE = ZoneInfo("Asia/Tokyo")
 
 # 主役の画像の代替テキストに入れた，所属と年齢の部分
 ALT_PATTERN = re.compile(
-    r'(?P<before>alt="HR0101，)'
-    r"千葉工業大学(?:の(?P<school>\d+)年|を卒業)，(?P<age>\d+)歳"
-    r"(?P<after>．)"
+    r'(?P<before>alt="HR0101, )'
+    rf"{SCHOOL_NAME}, (?:(?P<school>\d+)(?:st|nd|rd|th) year|Graduated), age (?P<age>\d+)"
+    r"(?P<after>\.)"
 )
 
 
@@ -74,7 +74,7 @@ class UpdateResult:
             prev_label = "Graduated" if self.prev_school == GRADUATED else f"B{self.prev_school}"
             if self.next_school == GRADUATED:
                 lines.append(
-                    f"- **Academic Year**: `{prev_label}` → **Graduated**（表示は「千葉工業大学を卒業」に変わります）"
+                    f"- **Academic Year**: `{prev_label}` → **Graduated**（表示は「Graduated」に変わります）"
                 )
             else:
                 lines.append(f"- **Academic Year**: `{prev_label}` → `B{self.next_school}`")
