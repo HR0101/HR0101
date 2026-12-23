@@ -32,7 +32,7 @@ UPDATER = _load_module(
 STATS_UPDATER = _load_module("update_github_stats", SCRIPT_DIR / "update-github-stats.py")
 
 BASE_README = """<p>
-<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101, Chiba Institute of Technology, 3rd year, age 20. A year of GitHub contributions" width="846" /></picture></a>
+<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, 3rd year, age 20. A year of GitHub contributions" width="846" /></picture></a>
 </p>
 <!-- profile-anniversaries: age=20; school=3; school-year=2026 -->
 """
@@ -44,13 +44,16 @@ def _make_stats(
     *,
     daily_count: int = 7,
     commits: int = 1600,
+    outside_commits: int = 76,
     pull_requests: int = 600,
     issues: int = 310,
     repository_count: int = 64,
+    releases: int = 51,
+    today: date = SAMPLE_TODAY,
     languages: tuple[tuple[str, float], ...] = (("Swift", 57.7), ("TypeScript", 14.6), ("Python", 14.3)),
 ):
     days = tuple(
-        RENDERER.DayActivity(SAMPLE_TODAY - timedelta(days=offset), daily_count if offset % 3 else 0)
+        RENDERER.DayActivity(today - timedelta(days=offset), daily_count if offset % 3 else 0)
         for offset in range(364, -1, -1)
     )
     return RENDERER.GitHubStats(
@@ -62,7 +65,7 @@ def _make_stats(
         ),
         pull_requests=tuple(
             RENDERER.PullRequest(
-                is_open=False,
+                is_open=index % 100 == 0,
                 merged_on=SAMPLE_TODAY - timedelta(days=index % 500) if index % 50 else None,
                 additions=daily_count * 100,
                 deletions=daily_count * 20,
@@ -72,11 +75,15 @@ def _make_stats(
         ),
         issues=issues,
         closed_issues=issues // 2,
-        releases=51,
         languages=tuple(RENDERER.LanguageShare(name, share) for name, share in languages),
         repositories=tuple(
             RENDERER.Repository(SAMPLE_TODAY - timedelta(days=index * 10), "Swift" if index % 2 else None)
             for index in range(repository_count)
+        ),
+        outside_commit_times=tuple(datetime(2025, 11, 1, 21) for _ in range(outside_commits)),
+        release_count=releases,
+        releases=tuple(
+            RENDERER.Release(f"R{index % 9}", today - timedelta(days=1 + index * 5)) for index in range(releases)
         ),
     )
 
@@ -105,7 +112,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertFalse(first.school_changed)
         self.assertEqual(first.pr_title(), "chore: update profile (20yo → 21yo)")
         self.assertIn(
-            'alt="HR0101, Chiba Institute of Technology, 3rd year, age 21.',
+            'alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, 3rd year, age 21.',
             first.content,
         )
         self.assertIn(
@@ -135,7 +142,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertTrue(april_updated.school_changed)
         self.assertEqual(april_updated.pr_title(), "chore: update profile (B3 → B4)")
         self.assertIn(
-            'alt="HR0101, Chiba Institute of Technology, 4th year, age 21.',
+            'alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, 4th year, age 21.',
             april_updated.content,
         )
         self.assertIn(
@@ -156,7 +163,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertEqual(graduated.next_school, "graduated")
         self.assertEqual(graduated.pr_title(), "chore: update profile (B4 → Graduated)")
         self.assertIn(
-            'alt="HR0101, Chiba Institute of Technology, Graduated, age 22.',
+            'alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, Graduated, age 22.',
             graduated.content,
         )
         self.assertIn(
@@ -170,7 +177,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             mode="both",
         )
         self.assertIn(
-            'alt="HR0101, Chiba Institute of Technology, Graduated, age 23.',
+            'alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, Graduated, age 23.',
             next_bday.content,
         )
 
@@ -235,7 +242,10 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
 
     def test_hero_title_follows_profile_state(self) -> None:
         stats = _make_stats()
-        self.assertIn("Chiba Institute of Technology, 3rd year, age 20", _render(stats)["planet-light.svg"])
+        self.assertIn(
+            "HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, 3rd year, age 20",
+            _render(stats)["planet-light.svg"],
+        )
         graduated = _render(stats, 22, "graduated")["planet-light.svg"]
         self.assertIn("Chiba Institute of Technology, Graduated, age 22", graduated)
 
@@ -243,16 +253,44 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         svgs = _render(_make_stats())
         self.assertIn("Contributions 1,701, Active days 243, Longest streak 2, Best day 7", svgs["planet-light.svg"])
         self.assertIn("Swift 57.7%, TypeScript 14.6%, Python 14.3%", svgs["languages-light.svg"])
-        self.assertIn("Merged PRs 588, Past year 455, Merge rate 98.0%", svgs["pull-requests-light.svg"])
+        self.assertIn("PRs 600, Merged 588, Open 6, Closed 6", svgs["pull-requests-light.svg"])
         self.assertIn("Additions 411,600, Deletions 82,320, Changed files 1,764", svgs["code-changes-light.svg"])
-        self.assertIn("Peak hour 1:00", svgs["commits-light.svg"])
+        self.assertIn("Commits 1,676, Own repos 1,600, Other repos 76, Peak 1:00", svgs["commits-light.svg"])
+        self.assertIn("Releases 51, Repos 9, Latest Dec 23", svgs["releases-light.svg"])
         self.assertIn("Issues 310, Closed 155, Open 155", svgs["issues-light.svg"])
-        self.assertIn("Public repos 64, Past year 37, Releases 51", svgs["repositories-light.svg"])
+        self.assertIn("Repos 64, Swift 32, Other 32", svgs["repositories-light.svg"])
 
     def test_months_end_with_current_month_and_cover_a_year(self) -> None:
         months = RENDERER.list_recent_months(date(2027, 2, 3))
         self.assertEqual((months[0], months[-1], len(months)), ((2026, 3), (2027, 2), 12))
         self.assertEqual(RENDERER.list_recent_months(date(2026, 12, 24))[0], (2026, 1))
+
+    def test_every_month_can_be_the_latest_release(self) -> None:
+        for month in range(1, 13):
+            with self.subTest(month=month):
+                name = RENDERER.MONTH_NAMES[month - 1]
+                svg = _render(_make_stats(today=date(2027, month, 16)))["releases-light.svg"]
+                self.assertIn(f"Latest {name} 15", svg)
+
+    def test_outside_commits_follow_pages_and_retry_incomplete_results(self) -> None:
+        item = {"commit": {"author": {"date": "2025-11-01T16:30:00Z"}}}
+        full = {"incomplete_results": False, "items": [item] * STATS_UPDATER.SEARCH_PAGE_SIZE}
+        partial = {"incomplete_results": True, "items": []}
+        last = {"incomplete_results": False, "items": [item]}
+        with (
+            mock.patch.object(STATS_UPDATER, "_send", side_effect=[full, partial, last]) as send,
+            mock.patch.object(STATS_UPDATER.time, "sleep"),
+        ):
+            times = STATS_UPDATER.fetch_outside_commit_times("HR0101", "token")
+        self.assertEqual(send.call_count, 3)
+        self.assertEqual(len(times), STATS_UPDATER.SEARCH_PAGE_SIZE + 1)
+        self.assertEqual((times[0].day, times[0].hour), (2, 1))
+        with (
+            mock.patch.object(STATS_UPDATER, "_send", return_value=partial),
+            mock.patch.object(STATS_UPDATER.time, "sleep"),
+            self.assertRaises(SystemExit),
+        ):
+            STATS_UPDATER.fetch_outside_commit_times("HR0101", "token")
 
     def test_only_public_pull_requests_are_counted(self) -> None:
         node = {"state": "MERGED", "mergedAt": "2026-12-23T16:00:00Z", "additions": 5, "deletions": 2, "changedFiles": 1}
@@ -294,7 +332,13 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
 
     def test_dots_stay_inside_images_when_counts_grow(self) -> None:
         busy = _make_stats(
-            daily_count=900, commits=30000, pull_requests=5432, issues=54321, repository_count=700
+            daily_count=900,
+            commits=30000,
+            outside_commits=4000,
+            pull_requests=5432,
+            issues=54321,
+            repository_count=700,
+            releases=3000,
         )
         for name, svg in _render(busy).items():
             _, _, width, height = map(float, re.search(r'viewBox="([^"]+)"', svg)[1].split())
@@ -304,7 +348,14 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
 
     def test_empty_account_still_renders(self) -> None:
         empty = _make_stats(
-            daily_count=0, commits=0, pull_requests=0, issues=0, repository_count=0, languages=()
+            daily_count=0,
+            commits=0,
+            outside_commits=0,
+            pull_requests=0,
+            issues=0,
+            repository_count=0,
+            releases=0,
+            languages=(),
         )
         for svg in _render(empty).values():
             ET.fromstring(svg)
@@ -328,7 +379,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             tmp_dir = Path(tmp)
             state = RENDERER.ProfileState(age=21, school="4")
             paths = RENDERER.write_planet_cards(_make_stats(), state, tmp_dir)
-            self.assertEqual(len(paths), 18)
+            self.assertEqual(len(paths), 20)
             self.assertTrue(all(path.exists() for path in paths))
 
             output_file = tmp_dir / "github_output.txt"

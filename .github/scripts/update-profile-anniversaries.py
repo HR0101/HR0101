@@ -26,7 +26,7 @@ TIMEZONE = ZoneInfo("Asia/Tokyo")
 
 # 主役の画像の代替テキストに入れた，所属と年齢の部分
 ALT_PATTERN = re.compile(
-    r'(?P<before>alt="HR0101, )'
+    r'(?P<before>alt="HR0101, (?:[^",]+, )?)'
     rf"{SCHOOL_NAME}, (?:(?P<school>\d+)(?:st|nd|rd|th) year|Graduated), age (?P<age>\d+)"
     r"(?P<after>\.)"
 )

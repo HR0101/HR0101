@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -24,12 +25,17 @@ from render_planet_cards import (
     LanguageShare,
     ProfileState,
     PullRequest,
+    Release,
     Repository,
     read_profile_state,
     write_planet_cards,
 )
 
 GRAPHQL_URL = "https://api.github.com/graphql"
+COMMIT_SEARCH_URL = "https://api.github.com/search/commits"
+SEARCH_PAGE_SIZE = 100
+# 検索で取れるのは1000件まで
+SEARCH_MAX_PAGES = 10
 REQUEST_TIMEOUT_SECONDS = 30
 
 MAX_ATTEMPTS = 4
@@ -115,8 +121,11 @@ query($login: String!, $author: ID!, $cursor: String) {
             }
           }
         }
-        releases {
+        releases(first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
           totalCount
+          nodes {
+            publishedAt
+          }
         }
         defaultBranchRef {
           target {
@@ -191,10 +200,10 @@ def _send(req: urllib.request.Request) -> dict[str, object]:
         except urllib.error.HTTPError as exc:
             if exc.code not in RETRYABLE_STATUS_CODES or attempt == MAX_ATTEMPTS:
                 detail = exc.read().decode("utf-8", errors="replace")
-                raise SystemExit(f"GitHub GraphQL API error ({exc.code}): {detail}") from exc
+                raise SystemExit(f"GitHub API error ({exc.code}): {detail}") from exc
         except (urllib.error.URLError, TimeoutError) as exc:
             if attempt == MAX_ATTEMPTS:
-                raise SystemExit(f"GitHub GraphQL API に接続できません: {exc}") from exc
+                raise SystemExit(f"GitHub API に接続できません: {exc}") from exc
         time.sleep(RETRY_WAIT_SECONDS * attempt)
     raise AssertionError("ここには到達しない")
 
@@ -266,6 +275,37 @@ def fetch_commit_times(repository: dict, author_id: str, token: str) -> list[dat
     return times
 
 
+def _search_commits(query: str, page: int, token: str) -> list[dict]:
+    """コミットを検索する．GitHub側の都合で結果が欠けたときは，間を空けてやり直す．"""
+    params = urllib.parse.urlencode({"q": query, "per_page": SEARCH_PAGE_SIZE, "page": page})
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        req = urllib.request.Request(
+            f"{COMMIT_SEARCH_URL}?{params}",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "HR0101-profile-stats",
+            },
+        )
+        result = _send(req)
+        if not result.get("incomplete_results"):
+            return result["items"]
+        time.sleep(RETRY_WAIT_SECONDS * attempt)
+    raise SystemExit("GitHubのコミット検索が，途中までの結果しか返しません")
+
+
+def fetch_outside_commit_times(username: str, token: str) -> tuple[datetime, ...]:
+    """ほかの人の公開リポジトリにある，本人のコミットの時刻を日本時間で集める．"""
+    query = f"author:{username} -user:{username} is:public"
+    times: list[datetime] = []
+    for page in range(1, SEARCH_MAX_PAGES + 1):
+        items = _search_commits(query, page, token)
+        times.extend(_parse_jst(item["commit"]["author"]["date"]) for item in items)
+        if len(items) < SEARCH_PAGE_SIZE:
+            break
+    return tuple(times)
+
+
 def parse_pull_requests(nodes: list[dict]) -> tuple[PullRequest, ...]:
     """公開リポジトリへのPRだけを取り出す．"""
     return tuple(
@@ -319,7 +359,14 @@ def fetch_github_stats(username: str, token: str) -> GitHubStats:
         pull_requests=parse_pull_requests(pull_requests),
         issues=int(overview["issues"]["issueCount"]),
         closed_issues=int(overview["closedIssues"]["issueCount"]),
-        releases=sum(int(node["releases"]["totalCount"]) for node in repositories),
+        release_count=sum(int(node["releases"]["totalCount"]) for node in repositories),
+        releases=tuple(
+            Release(repository_id=node["id"], published_on=_parse_jst(release["publishedAt"]).date())
+            for node in repositories
+            for release in node["releases"]["nodes"]
+            if release["publishedAt"]
+        ),
+        outside_commit_times=fetch_outside_commit_times(username, token),
         languages=aggregate_languages(count_language_bytes(repositories)),
         repositories=tuple(
             Repository(
