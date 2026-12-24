@@ -1,0 +1,40 @@
+{
+  "Apple": {
+    "SwiftUI": 34,
+    "Combine": 21,
+    "AppKit": 14,
+    "AVFoundation": 12,
+    "UIKit": 10,
+    "SwiftData": 5,
+    "WidgetKit": 4,
+    "ActivityKit": 3,
+    "Vision": 3,
+    "MusicKit": 3
+  },
+  "Web": {
+    "React": 4,
+    "Next.js": 2,
+    "Vite": 2,
+    "Zustand": 2,
+    "Three.js": 1,
+    "Tailwind CSS": 1,
+    "MapLibre": 1,
+    "Express": 1
+  },
+  "Backend & data": {
+    "Docker": 3,
+    "FastAPI": 2,
+    "Pydantic": 2,
+    "OpenCV": 2,
+    "NumPy": 2
+  },
+  "Test & CI": {
+    "GitHub Actions": 26,
+    "Swift Testing": 12,
+    "XCTest": 9,
+    "ESLint": 4,
+    "Vitest": 2,
+    "pytest": 2,
+    "Playwright": 1
+  }
+}

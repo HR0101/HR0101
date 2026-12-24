@@ -1,0 +1,52 @@
+name: Update Tech Stack
+
+on:
+  # 毎週日曜に数え直す．画像は，次の「Update GitHub Stats Cards」で描き直す
+  schedule:
+    - cron: "23 1 * * 0"
+      timezone: "Asia/Tokyo"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 画像の更新と同時にプッシュしないよう，順番に動かす
+concurrency:
+  group: profile-readme-stats
+  cancel-in-progress: false
+
+jobs:
+  count-technologies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Count technologies in public repositories
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+        run: python .github/scripts/count-tech-stack.py
+
+      - name: Commit and push updated counts
+        run: |
+          if [ -z "$(git status --porcelain -- .github/scripts/data/tech-stack.json)" ]; then
+            echo "No tech stack changes detected."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add .github/scripts/data/tech-stack.json
+          git commit -m "chore: update tech stack counts"
+
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 import importlib.util
 from pathlib import Path
 import re
@@ -29,6 +30,8 @@ RENDERER = _load_module("render_planet_cards", SCRIPT_DIR / "render_planet_cards
 UPDATER = _load_module(
     "update_profile_anniversaries", SCRIPT_DIR / "update-profile-anniversaries.py"
 )
+STACK_RENDERER = _load_module("render_stack_words", SCRIPT_DIR / "render_stack_words.py")
+STACK_COUNTER = _load_module("count_tech_stack", SCRIPT_DIR / "count-tech-stack.py")
 STATS_UPDATER = _load_module("update_github_stats", SCRIPT_DIR / "update-github-stats.py")
 
 BASE_README = """<p>
@@ -95,8 +98,15 @@ def _make_stats(
     )
 
 
+@lru_cache(maxsize=1)
+def _render_saved_stack() -> dict[str, str]:
+    """技術の画像は統計によって変わらないので，1回だけ描く．"""
+    return STACK_RENDERER.render_stack(STACK_RENDERER.load_stack())
+
+
 def _render(stats, age: int = 20, school: str = "3") -> dict[str, str]:
-    return dict(RENDERER.render_all(stats, RENDERER.ProfileState(age=age, school=school)))
+    cards = dict(RENDERER.render_all(stats, RENDERER.ProfileState(age=age, school=school)))
+    return {**cards, **_render_saved_stack()}
 
 
 class UpdateProfileAnniversariesTests(unittest.TestCase):
@@ -398,6 +408,73 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
                 self.assertLessEqual(columns[-1][0], RENDERER.HERO_WIDTH)
                 for (left, width), (next_left, _) in zip(columns, columns[1:]):
                     self.assertLess(left + width, next_left)
+
+    def test_stack_shows_the_five_most_used_in_each_category(self) -> None:
+        stack = {
+            "Apple": {"SwiftUI": 34, "Combine": 9, "AppKit": 8, "UIKit": 7, "Vision": 6, "MusicKit": 5},
+            "Web": {"React": 10},
+            "Backend & data": {},
+            "Test & CI": {"XCTest": 1},
+        }
+        names = [word.name for word in STACK_RENDERER._select_words(stack)]
+        self.assertEqual(names, ["SwiftUI", "React", "Combine", "AppKit", "UIKit", "Vision", "XCTest"])
+        svg = STACK_RENDERER.render_stack(stack)["stack-dark.svg"]
+        self.assertIn("<title>Apple: SwiftUI, Combine, AppKit, UIKit, Vision. Web: React. Test &amp; CI: XCTest</title>", svg)
+
+    def test_stack_rows_keep_every_word_and_fit_the_width(self) -> None:
+        empty = {"Apple": {}, "Web": {}, "Backend & data": {}, "Test & CI": {}}
+        one = {**empty, "Web": {"Vite": 1}}
+        long_names = {**empty, "Web": {f"A very long technology name {index}": 9 - index for index in range(5)}}
+        for stack in (STACK_RENDERER.load_stack(), empty, one, long_names):
+            words = STACK_RENDERER._select_words(stack)
+            rows = STACK_RENDERER._break_rows(words)
+            self.assertEqual(tuple(word for row in rows for word in row), words)
+            for row in rows:
+                size = STACK_RENDERER._fit_size(row)
+                width = sum(RENDERER._text_width("black", word.name, size) for word in row)
+                gaps = STACK_RENDERER.WORD_GAP * size * (len(row) - 1)
+                self.assertLessEqual(width + gaps, RENDERER.HERO_WIDTH + 0.01)
+            for svg in STACK_RENDERER.render_stack(stack).values():
+                ET.fromstring(svg)
+
+    def test_stack_legend_fits_the_width(self) -> None:
+        names = list(STACK_RENDERER.load_stack())
+        labels = sum(RENDERER._text_width("medium", name, STACK_RENDERER.LEGEND_SIZE) for name in names)
+        swatches = (STACK_RENDERER.LEGEND_SWATCH + STACK_RENDERER.LEGEND_SWATCH_GAP) * len(names)
+        gaps = STACK_RENDERER.LEGEND_ITEM_GAP * (len(names) - 1)
+        self.assertLessEqual(labels + swatches + gaps, RENDERER.HERO_WIDTH)
+
+    def test_technologies_are_counted_once_per_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app, site, copied = (Path(tmp) / name for name in ("app", "site", "copied"))
+            (app / ".github/workflows").mkdir(parents=True)
+            (app / ".github/workflows/test.yml").write_text("on: push")
+            (app / "A.swift").write_text("import SwiftUI\n@preconcurrency import Combine\n// import AppKit\n")
+            (app / "B.swift").write_text("import SwiftUI\n")
+            (app / "Real.swift").write_text("import Testing\n@Test func addsNumbers() {}\n")
+            (app / "Template.swift").write_text("import XCTest\nfunc testExample() {}\nfunc testLaunch() {}\n")
+            site.mkdir()
+            (site / "package.json").write_text('{"dependencies": {"react": "19"}, "devDependencies": {"vite": "7"}}')
+            (site / "api.py").write_text("from fastapi import FastAPI\n")
+            (site / "compose.yaml").write_text("services: {}")
+            (copied / "node_modules/x").mkdir(parents=True)
+            (copied / "node_modules/x/package.json").write_text('{"dependencies": {"react": "19"}}')
+            (copied / "package.json").write_text("broken")
+            counts = STACK_COUNTER.count_technologies(
+                [STACK_COUNTER.inspect_repository(root) for root in (app, site, copied)]
+            )
+        self.assertEqual(counts["Apple"], {"SwiftUI": 1, "Combine": 1})
+        self.assertEqual(counts["Web"], {"React": 1, "Vite": 1})
+        self.assertEqual(counts["Backend & data"], {"Docker": 1, "FastAPI": 1})
+        self.assertEqual(counts["Test & CI"], {"GitHub Actions": 1, "Swift Testing": 1})
+
+    def test_failed_download_stops_the_count(self) -> None:
+        failure = STACK_COUNTER.subprocess.CalledProcessError(128, "git", stderr="not found")
+        with (
+            mock.patch.object(STACK_COUNTER.subprocess, "run", side_effect=failure),
+            self.assertRaisesRegex(SystemExit, "sample"),
+        ):
+            STACK_COUNTER.clone_repository("HR0101", "sample", Path("unused"))
 
     def test_half_width_images_come_in_pairs(self) -> None:
         readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
