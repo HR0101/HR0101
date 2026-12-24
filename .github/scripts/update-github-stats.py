@@ -30,6 +30,7 @@ from render_planet_cards import (
     read_profile_state,
     write_planet_cards,
 )
+from render_stack_words import load_stack, write_stack_cards
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 COMMIT_SEARCH_URL = "https://api.github.com/search/commits"
@@ -397,8 +398,10 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     state = load_profile_state(args.readme)
+    stack = load_stack()
     stats = fetch_github_stats(args.username, _resolve_token())
     write_planet_cards(stats, state, args.assets_dir)
+    write_stack_cards(stack, args.assets_dir)
     return 0
 
 

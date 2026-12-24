@@ -18,4 +18,8 @@
 <a href="https://github.com/HR0101?tab=repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/languages-dark.svg" /><img align="top" src="assets/languages-light.svg" alt="Language share across public repositories" width="846" /></picture></a>
 </p>
 
+<p>
+<a href="https://github.com/HR0101?tab=repositories"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/stack-dark.svg" /><img align="top" src="assets/stack-light.svg" alt="Frameworks and tools used across public repositories" width="846" /></picture></a>
+</p>
+
 [hr0101.dev](https://hr0101.dev/)
