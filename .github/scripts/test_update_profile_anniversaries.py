@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 import importlib.util
+import io
 from pathlib import Path
 import re
 import sys
@@ -32,6 +34,7 @@ UPDATER = _load_module(
 )
 STACK_RENDERER = _load_module("render_stack_words", SCRIPT_DIR / "render_stack_words.py")
 STACK_COUNTER = _load_module("count_tech_stack", SCRIPT_DIR / "count-tech-stack.py")
+TOOL_COLLECTOR = _load_module("collect_tool_images", SCRIPT_DIR / "collect-tool-images.py")
 STATS_UPDATER = _load_module("update_github_stats", SCRIPT_DIR / "update-github-stats.py")
 
 BASE_README = """<p>
@@ -52,6 +55,7 @@ def _make_stats(
     issues: int = 310,
     repository_count: int = 64,
     releases: int = 51,
+    workflow_runs: tuple[int, int, int] = (1786, 1488, 154),
     today: date = SAMPLE_TODAY,
     languages: tuple[tuple[str, float], ...] = (
         ("Swift", 57.67),
@@ -95,6 +99,7 @@ def _make_stats(
         releases=tuple(
             RENDERER.Release(f"R{index % 9}", today - timedelta(days=1 + index * 5)) for index in range(releases)
         ),
+        workflow_runs=RENDERER.WorkflowRuns(*workflow_runs),
     )
 
 
@@ -234,7 +239,8 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
                 self.assertNotIn("Ryuto", svg)
                 self.assertNotIn("2006", svg)
                 self.assertNotIn("feGaussianBlur", svg)
-                self.assertNotIn("@keyframes", svg)
+                # 動くのは，名前の形になる草だけ
+                self.assertEqual("@keyframes" in svg, name.startswith("name-graph-"))
                 self.assertNotIn("<text", svg)
 
     def test_every_reference_in_svg_is_defined(self) -> None:
@@ -278,6 +284,82 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         self.assertIn("Releases 51, Repos 9, Latest Dec 23", svgs["releases-light.svg"])
         self.assertIn("Issues 310, Closed 155, Open 155", svgs["issues-light.svg"])
         self.assertIn("Repos 64, Swift 32, Other 32", svgs["repositories-light.svg"])
+        self.assertIn("Last 30 days 140, Peak day 7, Per day 5", svgs["trend-light.svg"])
+        self.assertIn("Actions runs 1,786, Success rate 90.6%, Failed 154", svgs["workflow-runs-light.svg"])
+        self.assertIn("Current streak 2, Longest streak 2", svgs["streak-light.svg"])
+
+    def test_current_streak_waits_for_today(self) -> None:
+        def streak(*counts: int) -> int:
+            return RENDERER.find_current_streak(tuple(RENDERER.DayActivity(SAMPLE_TODAY, count) for count in counts))
+
+        self.assertEqual([streak(), streak(0), streak(0, 3, 2), streak(5, 0, 1, 0), streak(4, 0, 0)], [0, 0, 2, 1, 0])
+
+    def test_grass_spells_the_name_without_losing_a_day(self) -> None:
+        letters = set(RENDERER._list_letter_slots())
+        # 活動した日が，文字のマスより少ないとき，ほぼ同じとき，多いとき
+        for active in (0, 40, len(letters), 365):
+            with self.subTest(active=active):
+                days = tuple(
+                    RENDERER.DayActivity(SAMPLE_TODAY - timedelta(days=offset), int(offset < active))
+                    for offset in range(364, -1, -1)
+                )
+                cells = RENDERER._place_days(days)
+                moves, chosen = RENDERER.plan_name_moves(cells)
+                self.assertEqual(moves.keys(), cells.keys())
+                self.assertEqual(set(moves.values()), cells.keys())
+                self.assertEqual({moves[slot] for slot in chosen}, letters)
+                self.assertGreaterEqual(sum(cells[slot] for slot in chosen), min(active, len(letters)))
+
+    def test_grass_stays_when_the_year_is_too_short(self) -> None:
+        cells = RENDERER._place_days((RENDERER.DayActivity(SAMPLE_TODAY, 3),))
+        self.assertEqual(RENDERER.plan_name_moves(cells), ({slot: slot for slot in cells}, set()))
+
+    def test_workflow_runs_are_summed_by_result(self) -> None:
+        counts = {
+            ("app", None): 10,
+            ("app", "success"): 7,
+            ("app", "failure"): 2,
+            ("site", None): 4,
+            ("site", "success"): 4,
+            ("site", "failure"): 0,
+            ("empty", None): 0,
+        }
+
+        def send(req) -> dict[str, int]:
+            url = STATS_UPDATER.urllib.parse.urlparse(req.full_url)
+            status = STATS_UPDATER.urllib.parse.parse_qs(url.query).get("status", [None])[0]
+            return {"total_count": counts[url.path.split("/")[3], status]}
+
+        with mock.patch.object(STATS_UPDATER, "_send", side_effect=send):
+            runs = STATS_UPDATER.fetch_workflow_runs("HR0101", ["app", "site", "empty"], "token")
+        self.assertEqual((runs.total, runs.succeeded, runs.failed), (14, 11, 2))
+        denied = urllib.error.HTTPError("https://example.com", 403, "Forbidden", {}, mock.MagicMock())
+        denied.read = lambda: b"denied"
+        with (
+            mock.patch.object(STATS_UPDATER.urllib.request, "urlopen", side_effect=denied),
+            self.assertRaises(SystemExit),
+        ):
+            STATS_UPDATER.fetch_workflow_runs("HR0101", ["app"], "token")
+
+    def test_readme_tool_images_are_collected(self) -> None:
+        readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
+        referenced = set(re.findall(r"assets/tools/([\w-]+\.\w+)", readme))
+        self.assertEqual(referenced, set(TOOL_COLLECTOR.TOOL_IMAGES))
+
+    def test_broken_tool_images_keep_the_previous_ones(self) -> None:
+        good = '<svg xmlns="http://www.w3.org/2000/svg"><text>HR0101</text></svg>'
+        with tempfile.TemporaryDirectory() as temporary:
+            drafts, output = Path(temporary) / "drafts", Path(temporary) / "tools"
+            drafts.mkdir()
+            output.mkdir()
+            for name, content in (("trophies-light.svg", good), ("trophies-dark.svg", "<svg")):
+                (drafts / name).write_text(content, encoding="utf-8")
+                (output / name).write_text("previous", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                skipped = TOOL_COLLECTOR.collect_images(drafts, output)
+            self.assertEqual(skipped, ["trophies-dark.svg"])
+            self.assertEqual((output / "trophies-light.svg").read_text(encoding="utf-8"), good)
+            self.assertEqual((output / "trophies-dark.svg").read_text(encoding="utf-8"), "previous")
 
     def test_months_end_with_current_month_and_cover_a_year(self) -> None:
         months = RENDERER.list_recent_months(date(2027, 2, 3))
@@ -358,6 +440,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             issues=54321,
             repository_count=700,
             releases=3000,
+            workflow_runs=(98765, 87654, 1234),
         )
         for name, svg in _render(busy).items():
             _, _, width, height = map(float, re.search(r'viewBox="([^"]+)"', svg)[1].split())
@@ -374,6 +457,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             issues=0,
             repository_count=0,
             releases=0,
+            workflow_runs=(0, 0, 0),
             languages=(),
         )
         for svg in _render(empty).values():
@@ -480,6 +564,15 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
         readme = (SCRIPT_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
         self.assertEqual(readme.count('width="416"') % 2, 0)
 
+    def test_unsafe_or_failed_svgs_are_rejected(self) -> None:
+        for body in (
+            "<script>1</script>",
+            "<text>Something went wrong!</text>",
+            '<image href="https://example.com/a.png"/>',
+        ):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                TOOL_COLLECTOR.check_svg(f'<svg xmlns="http://www.w3.org/2000/svg">{body}</svg>')
+
     def test_missing_state_marker_is_reported(self) -> None:
         with self.assertRaises(ValueError):
             RENDERER.read_profile_state("目印のないREADME")
@@ -489,7 +582,7 @@ class UpdateProfileAnniversariesTests(unittest.TestCase):
             tmp_dir = Path(tmp)
             state = RENDERER.ProfileState(age=21, school="4")
             paths = RENDERER.write_planet_cards(_make_stats(), state, tmp_dir)
-            self.assertEqual(len(paths), 20)
+            self.assertEqual(len(paths), 28)
             self.assertTrue(all(path.exists() for path in paths))
 
             output_file = tmp_dir / "github_output.txt"

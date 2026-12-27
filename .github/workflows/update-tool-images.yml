@@ -1,0 +1,106 @@
+name: Update Tool Images
+
+on:
+  schedule:
+    - cron: "53 3 * * *"
+      timezone: "Asia/Tokyo"
+  workflow_dispatch:
+  # 描き方を変えたブランチでは，マージする前に，そのブランチの画像を描き直す
+  push:
+    paths:
+      - ".github/workflows/update-tool-images.yml"
+      - ".github/scripts/draw-tool-images.sh"
+      - ".github/scripts/collect-tool-images.py"
+
+permissions: {}
+
+# 統計の画像の更新と同時にプッシュしないよう，順番に動かす
+concurrency:
+  group: profile-readme-stats
+  cancel-in-progress: false
+
+jobs:
+  # 外部のコードはこのジョブだけで動かし，書き込みの権限を渡さない
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2
+        with:
+          deno-version: v2.x
+
+      # 中身が後から変わらないよう，確認した版のコミットに固定する
+      - name: Fetch drawing tools
+        run: |
+          fetch_tool() {
+            git init --quiet "$RUNNER_TEMP/tools/$1" &&
+              git -C "$RUNNER_TEMP/tools/$1" fetch --quiet --depth 1 "https://github.com/$2" "$3" &&
+              git -C "$RUNNER_TEMP/tools/$1" checkout --quiet FETCH_HEAD ||
+              echo "::warning::$1 を取得できませんでした"
+          }
+          fetch_tool trophy ryo-ma/github-profile-trophy 43736b50a82fca73c8df1c81abb40aa03519975c
+
+      - name: Draw images
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_USERNAME: ${{ github.repository_owner }}
+        run: .github/scripts/draw-tool-images.sh "$RUNNER_TEMP/tools" "$RUNNER_TEMP/drafts"
+
+      - name: Hand over drafts
+        uses: actions/upload-artifact@v7
+        with:
+          name: drafts
+          path: ${{ runner.temp }}/drafts
+          retention-days: 1
+
+  # 自分のコードだけで下書きを点検し，コミットする
+  publish:
+    needs: draw
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Receive drafts
+        uses: actions/download-artifact@v8
+        with:
+          name: drafts
+          path: ${{ runner.temp }}/drafts
+
+      - name: Check drafts and place images
+        run: python .github/scripts/collect-tool-images.py "$RUNNER_TEMP/drafts"
+
+      - name: Commit and push updated images
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [ -z "$(git status --porcelain -- assets/tools)" ]; then
+            echo "No tool image changes detected."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add assets/tools
+          git commit -m "chore: update tool images"
+
+          git fetch origin "$BRANCH"
+          git rebase FETCH_HEAD
+          git push origin "HEAD:refs/heads/$BRANCH"
