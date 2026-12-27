@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 import json
 import os
@@ -27,6 +28,7 @@ from render_planet_cards import (
     PullRequest,
     Release,
     Repository,
+    WorkflowRuns,
     read_profile_state,
     write_planet_cards,
 )
@@ -34,6 +36,9 @@ from render_stack_words import load_stack, write_stack_cards
 
 GRAPHQL_URL = "https://api.github.com/graphql"
 COMMIT_SEARCH_URL = "https://api.github.com/search/commits"
+REPOSITORY_URL = "https://api.github.com/repos"
+# 多すぎる同時接続はGitHubに止められるので，控えめにする
+WORKFLOW_RUN_WORKERS = 6
 SEARCH_PAGE_SIZE = 100
 # 検索で取れるのは1000件まで
 SEARCH_MAX_PAGES = 10
@@ -110,6 +115,7 @@ query($login: String!, $author: ID!, $cursor: String) {
       }
       nodes {
         id
+        name
         createdAt
         primaryLanguage {
           name
@@ -295,6 +301,36 @@ def _search_commits(query: str, page: int, token: str) -> list[dict]:
     raise SystemExit("GitHubのコミット検索が，途中までの結果しか返しません")
 
 
+def _count_workflow_runs(username: str, repository: str, status: str | None, token: str) -> int:
+    """1つのリポジトリで，指定した結果の実行回数を数える．status が None ならすべて数える．"""
+    params = {"per_page": 1, **({"status": status} if status else {})}
+    req = urllib.request.Request(
+        f"{REPOSITORY_URL}/{username}/{repository}/actions/runs?{urllib.parse.urlencode(params)}",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "HR0101-profile-stats",
+        },
+    )
+    return int(_send(req)["total_count"])
+
+
+def fetch_workflow_runs(username: str, repositories: list[str], token: str) -> WorkflowRuns:
+    """公開リポジトリのGitHub Actionsの実行回数を，結果ごとに合計する．"""
+
+    def count(status: str | None, names: list[str]) -> list[int]:
+        return list(pool.map(lambda name: _count_workflow_runs(username, name, status, token), names))
+
+    with ThreadPoolExecutor(max_workers=WORKFLOW_RUN_WORKERS) as pool:
+        totals = count(None, repositories)
+        active = [name for name, total in zip(repositories, totals) if total > 0]
+        return WorkflowRuns(
+            total=sum(totals),
+            succeeded=sum(count("success", active)),
+            failed=sum(count("failure", active)),
+        )
+
+
 def fetch_outside_commit_times(username: str, token: str) -> tuple[datetime, ...]:
     """ほかの人の公開リポジトリにある，本人のコミットの時刻を日本時間で集める．"""
     query = f"author:{username} -user:{username} is:public"
@@ -376,6 +412,7 @@ def fetch_github_stats(username: str, token: str) -> GitHubStats:
             )
             for node in repositories
         ),
+        workflow_runs=fetch_workflow_runs(username, [node["name"] for node in repositories], token),
     )
 
 

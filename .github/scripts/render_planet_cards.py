@@ -18,6 +18,7 @@ import json
 import math
 from pathlib import Path
 import re
+import statistics
 from typing import Literal
 
 ThemeName = Literal["light", "dark"]
@@ -138,6 +139,42 @@ RELEASE_MAX_DOTS = 18
 
 GRID_MAX_DOTS = 1000
 
+# 直近の日ごとの活動を結ぶ折れ線
+TREND_DAYS = 30
+TREND_LEFT = 8.0
+TREND_WIDTH = 396.0
+TREND_TOP = 20.0
+TREND_BOTTOM = 126.0
+TREND_LINE_WIDTH = 3.0
+TREND_DOT_RADIUS = 4.2
+TREND_AREA_OPACITY = 0.14
+
+# 全幅で見せる連続日数．点は，上に並ぶ画像の右の列にそろえる
+STREAK_HEIGHT = 224
+STREAK_FIELD_TOP = 40.0
+STREAK_FIELD_LEFT = 436.0
+STREAK_MAX_STEP = 34.0
+
+# 1年分の草が動いて，名前の形になる画像
+NAME_GRAPH_HEIGHT = 140
+NAME_GRAPH_TOP = 14.0
+NAME_GRAPH_WEEKS = 53
+NAME_GRAPH_STEP = HERO_WIDTH / NAME_GRAPH_WEEKS
+NAME_GRAPH_CELL = 12.6
+NAME_GRAPH_CORNER = 3.0
+NAME_GRAPH_SECONDS = 12
+# 左の週から順に動き出すまでの，最大の遅れ
+NAME_GRAPH_DELAY_SECONDS = 0.9
+NAME_GRAPH_LETTER_GAP = 2
+# 文字の太さは2マス，高さは1週間の7マス
+NAME_GRAPH_LETTERS: dict[str, tuple[str, ...]] = {
+    "H": ("##...##", "##...##", "##...##", "#######", "##...##", "##...##", "##...##"),
+    "R": ("######.", "##...##", "##...##", "######.", "##.##..", "##..##.", "##...##"),
+    "0": (".#####.", "##...##", "##...##", "##...##", "##...##", "##...##", ".#####."),
+    "1": ("..##..", "####..", "..##..", "..##..", "..##..", "..##..", "######"),
+}
+NAME_GRAPH_TEXT = "HR0101"
+
 # GitHubの曜日は日曜が0．表示は月曜から始める
 WEEKDAY_ORDER: tuple[int, ...] = (1, 2, 3, 4, 5, 6, 0)
 WEEKDAY_NAMES = ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
@@ -184,6 +221,9 @@ WEEKDAY_LABEL = TextStyle("bold", 20, 0, 220)
 MONTH_NUMBER = TextStyle("black", 25, 0, 78)
 MONTH_LABEL = TextStyle("medium", 18, 0, 102)
 AXIS_LABEL = TextStyle("medium", 16, 0, 139)
+STREAK_NUMBER = TextStyle("black", 190, -6, 160)
+STREAK_LABEL = TextStyle("medium", 30, 0, 210)
+STREAK_RECORD = TextStyle("medium", 30, STREAK_FIELD_LEFT, 210)
 
 # 数字を置く列の左端と幅
 HERO_COLUMNS: tuple[tuple[float, float], ...] = ((0, 280), (300, 160), (490, 200), (724, 122))
@@ -274,6 +314,15 @@ class Release:
 
 
 @dataclass(frozen=True)
+class WorkflowRuns:
+    """GitHub Actionsの実行回数．total には，中止やスキップも含む．"""
+
+    total: int
+    succeeded: int
+    failed: int
+
+
+@dataclass(frozen=True)
 class PullRequest:
     """公開リポジトリへのPR．merged_on はマージしていなければ None．"""
 
@@ -297,6 +346,7 @@ class GitHubStats:
     outside_commit_times: tuple[datetime, ...]
     release_count: int
     releases: tuple[Release, ...]
+    workflow_runs: WorkflowRuns
 
 
 def read_profile_state(readme: str) -> ProfileState:
@@ -425,11 +475,11 @@ def _unit_per_dot(maximum: int, max_dots: int, smallest: int) -> int:
         scale *= 10
 
 
-def _fit_grid(count: int) -> tuple[int, float]:
+def _fit_grid(count: int, max_step: float = TILE_MAX_STEP) -> tuple[int, float]:
     """点の間隔が最も広くなる行数と，その間隔を返す．"""
     count = max(count, 1)
     candidates = (
-        (rows, min(TILE_FIELD_HEIGHT / rows, TILE_FIELD_WIDTH / math.ceil(count / rows), TILE_MAX_STEP))
+        (rows, min(TILE_FIELD_HEIGHT / rows, TILE_FIELD_WIDTH / math.ceil(count / rows), max_step))
         for rows in range(1, count + 1)
         if TILE_FIELD_HEIGHT / rows >= 1
     )
@@ -512,6 +562,23 @@ def find_longest_streak(days: tuple[DayActivity, ...]) -> int:
         current = current + 1 if activity.count > 0 else 0
         longest = max(longest, current)
     return longest
+
+
+def find_current_streak(days: tuple[DayActivity, ...]) -> int:
+    """今も続いている日数を返す．今日の分がまだなくても，昨日まで続いていれば途切れたとはみなさない．"""
+    past = days[:-1] if days and days[-1].count == 0 else days
+    streak = 0
+    for activity in reversed(past):
+        if activity.count == 0:
+            break
+        streak += 1
+    return streak
+
+
+def format_success_rate(runs: WorkflowRuns) -> str:
+    """成功と失敗だけを分母にした成功率．中止やスキップは，どちらにも数えない．"""
+    finished = runs.succeeded + runs.failed
+    return f"{runs.succeeded / finished * 100:.1f}%" if finished else "-"
 
 
 def last_day(stats: GitHubStats) -> date:
@@ -875,13 +942,18 @@ def render_code_changes(stats: GitHubStats, p: Palette) -> str:
     return _render_tile(metrics, EVEN_COLUMNS, dots.render() + "".join(axis), p)
 
 
-def _render_grid(colors: list[str]) -> str:
-    """色の並びを，枠いっぱいの点の格子にする．"""
+def _render_grid(
+    colors: list[str],
+    left: float = 0.0,
+    top: float = TILE_FIELD_TOP,
+    max_step: float = TILE_MAX_STEP,
+) -> str:
+    """色の並びを，left と top から始まる枠いっぱいの点の格子にする．"""
     dots = DotBatch()
-    rows, step = _fit_grid(len(colors))
+    rows, step = _fit_grid(len(colors), max_step)
     for index, color in enumerate(colors):
         column, row = divmod(index, rows)
-        dots.add(step / 2 + column * step, TILE_FIELD_TOP + step / 2 + row * step, step * GRID_DOT_RATIO, color)
+        dots.add(left + step / 2 + column * step, top + step / 2 + row * step, step * GRID_DOT_RATIO, color)
     return dots.render()
 
 
@@ -966,6 +1038,177 @@ def render_releases(stats: GitHubStats, p: Palette) -> str:
     return _render_tile(metrics, RELEASE_METRIC_COLUMNS, dots.render() + "".join(axis), p)
 
 
+def render_trend(stats: GitHubStats, p: Palette) -> str:
+    """直近30日の活動量を，点を結んだ折れ線で表す．"""
+    recent = stats.days[-TREND_DAYS:]
+    total = sum(activity.count for activity in recent)
+    busiest = max((activity.count for activity in recent), default=0)
+    step = TREND_WIDTH / max(len(recent) - 1, 1)
+    height = TREND_BOTTOM - TREND_TOP
+    points = [
+        (TREND_LEFT + index * step, TREND_BOTTOM - activity.count / max(busiest, 1) * height)
+        for index, activity in enumerate(recent)
+    ]
+    dots = DotBatch()
+    for (x, y), activity in zip(points, recent):
+        is_busiest = activity.count == busiest and busiest > 0
+        dots.add(x, y, TREND_DOT_RADIUS, p.orange if is_busiest else p.blue)
+    line = "L".join(f"{x:.1f} {y:.1f}" for x, y in points)
+    shape = ""
+    if points:
+        area = f"M{points[0][0]:.1f} {TREND_BOTTOM}L{line}L{points[-1][0]:.1f} {TREND_BOTTOM}Z"
+        shape = (
+            f'<path fill="{p.blue}" opacity="{TREND_AREA_OPACITY}" d="{area}"/>'
+            f'<path fill="none" stroke="{p.blue}" stroke-width="{TREND_LINE_WIDTH}" '
+            f'stroke-linejoin="round" d="M{line}"/>'
+        )
+    metrics = (
+        Metric(f"{total:,}", f"Last {TREND_DAYS} days"),
+        Metric(f"{busiest:,}", "Peak day", p.orange),
+        Metric(f"{round(total / max(len(recent), 1)):,}", "Per day"),
+    )
+    return _render_tile(metrics, EVEN_COLUMNS, shape + dots.render(), p)
+
+
+def render_workflow_runs(stats: GitHubStats, p: Palette) -> str:
+    """GitHub Actionsの実行を点にして並べ，成功，失敗，それ以外の順に色を分ける．"""
+    runs = stats.workflow_runs
+    unit = _unit_per_dot(runs.total, GRID_MAX_DOTS, smallest=1)
+    other = max(runs.total - runs.succeeded - runs.failed, 0)
+    groups = ((runs.succeeded, p.blue), (runs.failed, p.orange), (other, p.dim))
+    colors = [color for count, color in groups for _ in range(math.ceil(count / unit))]
+    metrics = (
+        Metric(f"{runs.total:,}", "Actions runs"),
+        Metric(format_success_rate(runs), "Success rate", p.blue),
+        Metric(f"{runs.failed:,}", "Failed", p.orange),
+    )
+    return _render_tile(metrics, EVEN_COLUMNS, _render_grid(colors), p)
+
+
+def render_streak(stats: GitHubStats, p: Palette) -> str:
+    """今の連続日数を大きく見せ，最長記録の日数だけ並べた点を，今の日数まで塗る．"""
+    current = find_current_streak(stats.days)
+    longest = find_longest_streak(stats.days)
+    colors = [p.orange] * current + [p.dim] * (longest - current)
+    label = Metric(f"{current:,}", "Current streak")
+    record = f"Longest streak {longest:,}"
+    number = _shrink_to_fit(label.number, STREAK_NUMBER, TILE_FIELD_WIDTH)
+    body = (
+        _text(label.number, number, p.ink)
+        + _text(label.label, STREAK_LABEL, p.muted)
+        + _render_grid(colors, STREAK_FIELD_LEFT, STREAK_FIELD_TOP, STREAK_MAX_STEP)
+        + _text(record, STREAK_RECORD, p.muted)
+    )
+    return _svg(HERO_WIDTH, STREAK_HEIGHT, f"{_describe_metrics((label,))}, {record}", body)
+
+
+Slot = tuple[int, int]
+
+
+def _list_letter_slots() -> tuple[Slot, ...]:
+    """名前を草のマス目に書いたときの，（週，曜日）の位置を左から順に返す．"""
+    glyphs = [NAME_GRAPH_LETTERS[letter] for letter in NAME_GRAPH_TEXT]
+    width = sum(len(glyph[0]) for glyph in glyphs) + NAME_GRAPH_LETTER_GAP * (len(glyphs) - 1)
+    left = (NAME_GRAPH_WEEKS - width) // 2
+    slots: list[Slot] = []
+    for glyph in glyphs:
+        slots += [
+            (left + column, row)
+            for row, line in enumerate(glyph)
+            for column, mark in enumerate(line)
+            if mark == "#"
+        ]
+        left += len(glyph[0]) + NAME_GRAPH_LETTER_GAP
+    return tuple(sorted(slots))
+
+
+def _place_days(days: tuple[DayActivity, ...]) -> dict[Slot, int]:
+    """日曜始まりの草のマス目に，日ごとの件数を置く．"""
+    if not days:
+        return {}
+    offset = days[0].day.isoweekday() % 7
+    slots = (divmod((activity.day - days[0].day).days + offset, 7) for activity in days)
+    return {slot: activity.count for slot, activity in zip(slots, days) if slot[0] < NAME_GRAPH_WEEKS}
+
+
+def plan_name_moves(cells: dict[Slot, int]) -> tuple[dict[Slot, Slot], set[Slot]]:
+    """草の移動先と，文字になる草を返す．
+
+    活動が多い日から順に文字へ使う．押し出された草は，空いた場所へ移る．
+    """
+    letters = _list_letter_slots()
+    if not set(letters) <= cells.keys():
+        return {slot: slot for slot in cells}, set()
+    chosen = set(sorted(cells, key=lambda slot: (-cells[slot], slot))[: len(letters)])
+    moves = dict(zip(sorted(chosen), letters))
+    background = cells.keys() - set(letters)
+    rest = cells.keys() - chosen
+    moves.update({slot: slot for slot in rest & background})
+    moves.update(zip(sorted(rest - background), sorted(background - rest)))
+    return moves, chosen
+
+
+def _pick_grass_colors(cells: dict[Slot, int], p: Palette) -> dict[Slot, str]:
+    """活動した日を，件数の四分位で4色に分ける．"""
+    active = [count for count in cells.values() if count > 0]
+    limits = statistics.quantiles(active, n=4) if len(active) > 1 else []
+    levels = (_mix(p.blue, p.body_center, 0.5), p.blue, p.violet, p.orange)
+    empty = _mix(p.dim, p.body_center, 0.5)
+    return {
+        slot: levels[sum(count > limit for limit in limits)] if count else empty for slot, count in cells.items()
+    }
+
+
+def _render_name_graph_style() -> str:
+    """草の動き．動きを減らす設定の人には，いつもの草のまま見せる．"""
+    return (
+        "<style>@media (prefers-reduced-motion:no-preference){"
+        f".m{{animation:move {NAME_GRAPH_SECONDS}s cubic-bezier(.6,0,.3,1) infinite}}"
+        f".t{{animation:tint {NAME_GRAPH_SECONDS}s ease-in-out infinite}}"
+        f".m.t{{animation:move {NAME_GRAPH_SECONDS}s cubic-bezier(.6,0,.3,1) infinite,"
+        f"tint {NAME_GRAPH_SECONDS}s ease-in-out infinite}}}}"
+        "@keyframes move{0%,10%{transform:none}32%,74%{transform:translate(var(--x),var(--y))}96%,to{transform:none}}"
+        "@keyframes tint{0%,14%{fill:var(--a)}32%,74%{fill:var(--b)}92%,to{fill:var(--a)}}</style>"
+    )
+
+
+def render_name_graph(stats: GitHubStats, p: Palette) -> str:
+    """1年分の草が動いて名前の形になり，また元の草に戻る．"""
+    cells = _place_days(stats.days)
+    moves, letters = plan_name_moves(cells)
+    colors = _pick_grass_colors(cells, p)
+    empty, faint = _mix(p.dim, p.body_center, 0.5), _mix(p.blue, p.body_center, 0.5)
+    margin = (NAME_GRAPH_STEP - NAME_GRAPH_CELL) / 2
+    rects: list[str] = []
+    # 文字になる草を後に描き，ほかの草の上を通す
+    for slot in sorted(cells, key=lambda item: (item in letters, item)):
+        (week, weekday), (to_week, to_weekday) = slot, moves[slot]
+        color = colors[slot]
+        # 文字がはっきり読めるよう，形になっている間だけ，文字の薄い草を青に，周りの草を灰色にする
+        formed = color
+        if letters:
+            formed = empty if slot not in letters else p.blue if color in (empty, faint) else color
+        names, style = [], []
+        if (week, weekday) != (to_week, to_weekday):
+            names.append("m")
+            style.append(f"--x:{(to_week - week) * NAME_GRAPH_STEP:.1f}px;--y:{(to_weekday - weekday) * NAME_GRAPH_STEP:.1f}px")
+        if formed != color:
+            names.append("t")
+            style.append(f"--a:{color};--b:{formed}")
+        motion = ""
+        if names:
+            delay = NAME_GRAPH_DELAY_SECONDS * to_week / NAME_GRAPH_WEEKS
+            style.append(f"animation-delay:{delay:.2f}s")
+            motion = f' class="{" ".join(names)}" style="{";".join(style)}"'
+        x, y = margin + week * NAME_GRAPH_STEP, NAME_GRAPH_TOP + margin + weekday * NAME_GRAPH_STEP
+        rects.append(f'<rect x="{x:.1f}" y="{y:.1f}" fill="{color}"{motion}/>')
+    body = "".join(rects).replace(
+        "<rect ", f'<rect width="{NAME_GRAPH_CELL}" height="{NAME_GRAPH_CELL}" rx="{NAME_GRAPH_CORNER}" '
+    )
+    title = f"A year of contributions rearranging into {NAME_GRAPH_TEXT}"
+    return _svg(HERO_WIDTH, NAME_GRAPH_HEIGHT, title, body, _render_name_graph_style())
+
+
 TILE_RENDERERS: dict[str, Callable[[GitHubStats, Palette], str]] = {
     "weekdays": render_weekdays,
     "months": render_months,
@@ -976,6 +1219,10 @@ TILE_RENDERERS: dict[str, Callable[[GitHubStats, Palette], str]] = {
     "releases": render_releases,
     "languages": render_languages,
     "repositories": render_repositories,
+    "trend": render_trend,
+    "streak": render_streak,
+    "name-graph": render_name_graph,
+    "workflow-runs": render_workflow_runs,
 }
 
 
