@@ -1,7 +1,7 @@
 <p>
-<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, 3rd year, age 20. A year of GitHub contributions drawn as a ring around a planet" width="846" /></picture></a>
+<a href="https://hr0101.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/planet-dark.svg" /><img align="top" src="assets/planet-light.svg" alt="HR0101, iOS &amp; macOS developer, Chiba Institute of Technology, 3rd year, age 21. A year of GitHub contributions drawn as a ring around a planet" width="846" /></picture></a>
 </p>
-<!-- profile-anniversaries: age=20; school=3; school-year=2026 -->
+<!-- profile-anniversaries: age=21; school=3; school-year=2026 -->
 
 <p>
 <a href="https://github.com/HR0101"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/name-graph-dark.svg" /><img align="top" src="assets/name-graph-light.svg" alt="The contribution graph rearranging itself into the name HR0101" width="846" /></picture></a>
